@@ -5,21 +5,21 @@ CREATE TABLE IF NOT EXISTS vault_assets (
     id BIGSERIAL PRIMARY KEY,
     drive_file_id TEXT UNIQUE,
     s3_key TEXT NOT NULL,
-    source_type TEXT NOT NULL DEFAULT photo,
+    source_type TEXT NOT NULL DEFAULT 'photo',
     taken_at TIMESTAMPTZ,
     width INTEGER,
     height INTEGER,
     phash TEXT,
     sharpness DOUBLE PRECISION,
-    tags JSONB NOT NULL DEFAULT []::jsonb,
+    tags JSONB NOT NULL DEFAULT '[]'::jsonb,
     mood TEXT,
     age_label TEXT,
     face_bbox JSONB,
     embedding vector(768),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS source_type TEXT NOT NULL DEFAULT photo;
-ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT []::jsonb;
+ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS source_type TEXT NOT NULL DEFAULT 'photo';
+ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS embedding vector(768);
 ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS phash TEXT;
 ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS face_bbox JSONB;
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS session_versions (
     version INTEGER NOT NULL,
     feedback TEXT,
     feedback_kind TEXT,
-    spec JSONB NOT NULL DEFAULT {}::jsonb,
+    spec JSONB NOT NULL DEFAULT '{}'::jsonb,
     output_s3_key TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (session_id, version)

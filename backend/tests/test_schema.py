@@ -25,3 +25,17 @@ def test_expected_tables_and_columns():
         assert re.search(rf"CREATE TABLE IF NOT EXISTS {t}\b", SQL), t
     for col in ("source_type", "tags", "embedding", "vector(", "phash"):
         assert col in SQL, col
+
+
+def test_default_literals_are_valid_sql():
+    """DEFAULT must be a number, function call, NULL/boolean, or quoted literal.
+
+    Regression: bare DEFAULT photo / DEFAULT []::jsonb are invalid Postgres.
+    """
+    ok = re.compile(
+        r"^(\x27[^\x27]*\x27(::\w+)?|-?\d+(\.\d+)?|NULL|TRUE|FALSE|\w+\(\)(::\w+)?)$", re.I
+    )
+    defaults = re.findall(r"\bDEFAULT\s+(.+?)\s*(?:,|;|\n|$)", SQL, re.I)
+    assert defaults
+    for d in defaults:
+        assert ok.match(d.strip()), f"invalid DEFAULT literal: {d}"
