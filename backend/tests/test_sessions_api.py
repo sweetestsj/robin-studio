@@ -36,8 +36,13 @@ class PngStubVertical(StubVerticalHandler):
 
 
 def _client() -> TestClient:
-    registry: VerticalRegistry = build_default_registry()
-    registry.register(PngStubVertical("robin_4cut"))
+    registry = VerticalRegistry(
+        {
+            "robin_4cut": PngStubVertical("robin_4cut"),
+            "card_news": StubVerticalHandler("card_news"),
+            "cinematic": StubVerticalHandler("cinematic"),
+        }
+    )
     app = create_app(use_in_memory=True, vertical_registry=registry)
     return TestClient(app)
 
