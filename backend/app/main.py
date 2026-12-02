@@ -53,7 +53,7 @@ def create_app(
             )
         )
     if vertical_registry is None:
-        vertical_registry = build_default_registry()
+        vertical_registry = build_default_registry(gemini_api_key=settings.gemini_api_key)
 
     @app.get("/health")
     def health() -> dict:

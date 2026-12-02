@@ -123,8 +123,20 @@ class VerticalRegistry:
         return self._handlers[vertical_id]
 
 
-def build_default_registry() -> VerticalRegistry:
+def build_default_registry(*, gemini_api_key: str = "") -> VerticalRegistry:
+    from verticals.robin_4cut import (
+        FallbackPastelGenerator,
+        GeminiFourCutGenerator,
+        RobinFourCutHandler,
+    )
+
     registry = VerticalRegistry()
-    for vid in ("robin_4cut", "card_news", "cinematic"):
+    fourcut_gen = (
+        GeminiFourCutGenerator(api_key=gemini_api_key)
+        if gemini_api_key
+        else FallbackPastelGenerator()
+    )
+    registry.register(RobinFourCutHandler(generator=fourcut_gen))
+    for vid in ("card_news", "cinematic"):
         registry.register(StubVerticalHandler(vid))
     return registry
