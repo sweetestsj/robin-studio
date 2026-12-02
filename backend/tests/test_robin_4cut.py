@@ -1,0 +1,220 @@
+"""Hermetic tests for Vertical 1 — 로빈네컷 (character sheet, compositor, handler, API)."""
+from __future__ import annotations
+
+import base64
+import io
+import json
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.feedback_router import classify_feedback
+from app.main import create_app
+from verticals.base import VerticalContext
+from verticals.robin_4cut import (
+    ROBIN_CHARACTER_SHEET,
+    FallbackPastelGenerator,
+    GeminiFourCutGenerator,
+    RobinFourCutHandler,
+    build_2x2_grid_prompt,
+    build_single_panel_prompt,
+    composite_robin_4cut,
+    split_2x2_grid,
+)
+
+FONTS_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+
+
+class CountingGenerator(FallbackPastelGenerator):
+    """Spy wrapper around FallbackPastelGenerator to verify $0 re-compositing."""
+
+    def __init__(self) -> None:
+        self.plan_calls = 0
+        self.grid_calls = 0
+        self.panel_calls = 0
+
+    def plan_script(self, prompt: str):
+        self.plan_calls += 1
+        return super().plan_script(prompt)
+
+    def generate_grid_2x2(self, panel_prompts, *, prop_descriptions=None, prop_refs=None):
+        self.grid_calls += 1
+        return super().generate_grid_2x2(
+            panel_prompts, prop_descriptions=prop_descriptions, prop_refs=prop_refs
+        )
+
+    def generate_single_panel(self, panel_prompt, *, prop_descriptions=None, prop_refs=None):
+        self.panel_calls += 1
+        return super().generate_single_panel(
+            panel_prompt, prop_descriptions=prop_descriptions, prop_refs=prop_refs
+        )
+
+
+def test_prompts_include_locked_character_sheet_and_no_text_guardrail():
+    grid_prompt = build_2x2_grid_prompt(
+        ["scene 1", "scene 2", "scene 3", "scene 4"],
+        prop_descriptions=["yellow watering can"],
+    )
+    assert ROBIN_CHARACTER_SHEET in grid_prompt
+    assert "ABSOLUTELY NO TEXT" in grid_prompt
+    assert "NO KOREAN HANGUL" in grid_prompt
+    assert "yellow watering can" in grid_prompt
+
+    single_prompt = build_single_panel_prompt("Robin eating strawberries")
+    assert ROBIN_CHARACTER_SHEET in single_prompt
+    assert "NO KOREAN HANGUL" in single_prompt
+
+
+def test_split_and_composite_2x2_and_1x4_layouts():
+    gen = FallbackPastelGenerator()
+    script = gen.plan_script("공원에서 비눗방울 놀이")
+    grid_bytes = gen.generate_grid_2x2(script.panel_prompts)
+    panels = split_2x2_grid(grid_bytes)
+    assert len(panels) == 4
+    assert all(p.size == (480, 480) for p in panels)
+
+    png_2x2 = composite_robin_4cut(
+        panels,
+        [
+            "아주 길고 귀여운 로빈이의 한글 자막 테스트가 줄바꿈되는지 확인해요",
+            "두 번째 컷!",
+            "세 번째 컷!",
+            "네 번째 컷!",
+        ],
+        layout="2x2",
+        date_label="2026.12.02",
+        fonts_dir=FONTS_DIR,
+    )
+    with Image.open(io.BytesIO(png_2x2)) as img:
+        assert img.format == "PNG"
+        assert img.size == (1080, 1350)
+
+    png_1x4 = composite_robin_4cut(
+        panels,
+        script.captions,
+        layout="1x4",
+        date_label="2026.12.02",
+        fonts_dir=FONTS_DIR,
+    )
+    with Image.open(io.BytesIO(png_1x4)) as img:
+        assert img.format == "PNG"
+        assert img.size == (640, 1920)
+
+
+def test_handler_zero_cost_text_edit_layout_toggle_and_single_panel_regen():
+    gen = CountingGenerator()
+    handler = RobinFourCutHandler(generator=gen)
+    ctx = VerticalContext(fonts_dir=str(FONTS_DIR), session_id="s1", version=1)
+
+    # 1. Draft generation
+    v1 = handler.generate_draft("딸기 먹으며 웃는 로빈이", ctx)
+    assert v1.media_bytes is not None
+    assert gen.plan_calls == 1
+    assert gen.grid_calls == 1
+    assert gen.panel_calls == 0
+
+    # 2. Text edit -> $0 re-composite (NO model calls!)
+    d_text = classify_feedback("2번 컷 문구를 '딸기 냠냠!'으로 바꿔줘")
+    v2 = handler.apply_feedback(
+        "딸기 먹으며 웃는 로빈이", v1.spec, "2번 컷 문구를 '딸기 냠냠!'으로 바꿔줘", d_text, ctx
+    )
+    assert v2.spec["captions"][1] == "딸기 냠냠!"
+    assert gen.plan_calls == 1 and gen.grid_calls == 1 and gen.panel_calls == 0
+    assert v2.media_bytes != v1.media_bytes
+
+    # 3. Layout toggle 2x2 -> 1x4 -> $0 re-composite (NO model calls!)
+    d_layout = classify_feedback("1×4 세로로 바꿔줘")
+    v3 = handler.apply_feedback("딸기 먹으며 웃는 로빈이", v2.spec, "1×4 세로로 바꿔줘", d_layout, ctx)
+    assert v3.spec["layout"] == "1x4"
+    assert gen.plan_calls == 1 and gen.grid_calls == 1 and gen.panel_calls == 0
+    with Image.open(io.BytesIO(v3.media_bytes or b"")) as img:
+        assert img.size == (640, 1920)
+
+    # 4. Targeted panel 3 redraw -> calls generate_single_panel once, keeps panels 1,2,4 intact
+    d_panel = classify_feedback("3번 컷 다시 그려줘")
+    v4 = handler.apply_feedback("딸기 먹으며 웃는 로빈이", v3.spec, "3번 컷 다시 그려줘", d_panel, ctx)
+    assert gen.panel_calls == 1
+    assert gen.grid_calls == 1
+    assert v4.spec["panels_b64"][0] == v3.spec["panels_b64"][0]
+    assert v4.spec["panels_b64"][1] == v3.spec["panels_b64"][1]
+    assert v4.spec["panels_b64"][3] == v3.spec["panels_b64"][3]
+
+
+def test_gemini_fourcut_generator_mocked_http():
+    gen = GeminiFourCutGenerator(api_key="fake-key")
+    sample_png = FallbackPastelGenerator().generate_grid_2x2(["a", "b", "c", "d"])
+
+    script_resp = MagicMock()
+    script_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": json.dumps(
+                                {
+                                    "captions": ["하나", "둘", "셋", "넷"],
+                                    "panel_prompts": ["p1", "p2", "p3", "p4"],
+                                }
+                            )
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+    img_resp = MagicMock()
+    img_resp.json.return_value = {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "inlineData": {
+                                "mimeType": "image/png",
+                                "data": base64.b64encode(sample_png).decode("ascii"),
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+
+    with patch("verticals.robin_4cut.clients.httpx.post", side_effect=[script_resp, img_resp]):
+        script = gen.plan_script("소풍")
+        grid = gen.generate_grid_2x2(script.panel_prompts)
+
+    assert script.captions == ["하나", "둘", "셋", "넷"]
+    assert grid.startswith(b"\x89PNG")
+
+
+def test_end_to_end_api_renders_real_robin_4cut_png():
+    app = create_app(use_in_memory=True)
+    client = TestClient(app)
+
+    res = client.post(
+        "/api/sessions",
+        json={"vertical": "robin_4cut", "prompt": "놀이터에서 미끄럼틀 탄 날"},
+    )
+    assert res.status_code == 201
+    session = res.json()
+    sid = session["id"]
+    url_v1 = session["latest_output_url"].replace("http://testserver", "")
+    png_v1 = client.get(url_v1)
+    assert png_v1.status_code == 200
+    with Image.open(io.BytesIO(png_v1.content)) as img:
+        assert img.size == (1080, 1350)
+
+    res2 = client.post(
+        f"/api/sessions/{sid}/feedback",
+        json={"feedback": "1×4 세로로 바꿔줘"},
+    )
+    assert res2.status_code == 200
+    url_v2 = res2.json()["latest_output_url"].replace("http://testserver", "")
+    png_v2 = client.get(url_v2)
+    assert png_v2.status_code == 200
+    with Image.open(io.BytesIO(png_v2.content)) as img:
+        assert img.size == (640, 1920)
