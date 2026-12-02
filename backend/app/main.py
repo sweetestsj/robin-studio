@@ -24,8 +24,11 @@ def create_app(
     session_repo: SessionRepository | None = None,
     output_store: OutputStore | None = None,
     vertical_registry: VerticalRegistry | None = None,
+    vault_query=None,
     use_in_memory: bool = False,
 ) -> FastAPI:
+    from verticals.vault_query import InMemoryVaultQuery, PostgresS3VaultQuery
+
     settings = get_settings()
     app = FastAPI(title=settings.app_name, version=settings.version)
     app.add_middleware(
@@ -52,8 +55,23 @@ def create_app(
                 bucket=settings.s3_bucket,
             )
         )
+    if vault_query is None:
+        vault_query = (
+            InMemoryVaultQuery()
+            if use_in_memory
+            else PostgresS3VaultQuery(
+                database_url=settings.database_url,
+                s3_endpoint_url=settings.s3_endpoint_url,
+                s3_access_key=settings.s3_access_key,
+                s3_secret_key=settings.s3_secret_key,
+                s3_bucket=settings.s3_bucket,
+            )
+        )
     if vertical_registry is None:
-        vertical_registry = build_default_registry(gemini_api_key=settings.gemini_api_key)
+        vertical_registry = build_default_registry(
+            gemini_api_key=settings.gemini_api_key,
+            vault_query=vault_query,
+        )
 
     @app.get("/health")
     def health() -> dict:

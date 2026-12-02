@@ -123,7 +123,16 @@ class VerticalRegistry:
         return self._handlers[vertical_id]
 
 
-def build_default_registry(*, gemini_api_key: str = "") -> VerticalRegistry:
+def build_default_registry(
+    *,
+    gemini_api_key: str = "",
+    vault_query=None,
+) -> VerticalRegistry:
+    from verticals.card_news import (
+        CardNewsHandler,
+        FallbackCardCopyWriter,
+        GeminiCardCopyWriter,
+    )
     from verticals.robin_4cut import (
         FallbackPastelGenerator,
         GeminiFourCutGenerator,
@@ -137,6 +146,12 @@ def build_default_registry(*, gemini_api_key: str = "") -> VerticalRegistry:
         else FallbackPastelGenerator()
     )
     registry.register(RobinFourCutHandler(generator=fourcut_gen))
-    for vid in ("card_news", "cinematic"):
-        registry.register(StubVerticalHandler(vid))
+
+    copywriter = (
+        GeminiCardCopyWriter(api_key=gemini_api_key)
+        if gemini_api_key
+        else FallbackCardCopyWriter()
+    )
+    registry.register(CardNewsHandler(vault=vault_query, copywriter=copywriter))
+    registry.register(StubVerticalHandler("cinematic"))
     return registry
