@@ -133,6 +133,7 @@ def build_default_registry(
         FallbackCardCopyWriter,
         GeminiCardCopyWriter,
     )
+    from verticals.cinematic import CinematicHandler
     from verticals.robin_4cut import (
         FallbackPastelGenerator,
         GeminiFourCutGenerator,
@@ -153,5 +154,5 @@ def build_default_registry(
         else FallbackCardCopyWriter()
     )
     registry.register(CardNewsHandler(vault=vault_query, copywriter=copywriter))
-    registry.register(StubVerticalHandler("cinematic"))
+    registry.register(CinematicHandler(vault=vault_query))
     return registry
