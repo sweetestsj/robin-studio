@@ -17,6 +17,17 @@ class Settings(BaseSettings):
     fonts_dir: str = "assets/fonts"
     cors_origins: str = "http://localhost:5173"
 
+    # M1 Vault Worker settings
+    drive_inbox_folder_id: str = ""
+    google_service_account_json: str = ""
+    gemini_api_key: str = ""
+    gemini_vision_model: str = "gemini-2.5-flash"
+    gemini_embedding_model: str = "text-embedding-004"
+    worker_max_image_dim: int = 1600
+    worker_burst_window_seconds: int = 90
+    worker_video_thumb_retries: int = 3
+    worker_video_thumb_retry_delay: float = 5.0
+
 
 @lru_cache
 def get_settings() -> Settings:
