@@ -1,7 +1,7 @@
 import type { StudioSession, VerticalId } from "../types/studio";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "") ||
-  "http://localhost:8000";
+const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "") || "";
 
 export class ApiError extends Error {
   readonly status: number;

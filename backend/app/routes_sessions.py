@@ -49,8 +49,7 @@ class SessionResponse(BaseModel):
 def _build_output_url(request: Request, s3_key: str | None) -> str | None:
     if not s3_key:
         return None
-    base = str(request.base_url).rstrip("/")
-    return f"{base}/api/outputs/{s3_key}"
+    return f"/api/outputs/{s3_key}"
 
 
 def _serialize_version(request: Request, v: SessionVersionRecord) -> SessionVersionResponse:
