@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_vision_model: str = "gemini-2.5-flash"
     gemini_image_model: str = "gemini-2.5-flash-image"
-    gemini_embedding_model: str = "text-embedding-004"
+    gemini_embedding_model: str = "gemini-embedding-001"
     worker_max_image_dim: int = 1600
     worker_burst_window_seconds: int = 90
     worker_video_thumb_retries: int = 3
