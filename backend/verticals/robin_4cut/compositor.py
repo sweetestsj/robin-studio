@@ -110,12 +110,12 @@ def composite_robin_4cut(
     if layout == "2x2":
         canvas_w, canvas_h = 1080, 1350
         margin_x = 56
-        header_h = 138
+        header_h = 128
         gutter_x = 32
         panel_w = (canvas_w - 2 * margin_x - gutter_x) // 2
-        panel_h = panel_w
-        caption_h = 88
-        row_gap = 24
+        panel_h = 448
+        caption_h = 106
+        row_gap = 20
         coords = [
             (margin_x, header_h),
             (margin_x + panel_w + gutter_x, header_h),
