@@ -205,7 +205,7 @@ class GeminiVisionEmbedder:
         self,
         api_key: str,
         vision_model: str = "gemini-2.5-flash",
-        embedding_model: str = "text-embedding-004",
+        embedding_model: str = "gemini-embedding-001",
         timeout: float = 30.0,
     ) -> None:
         self._api_key = api_key
@@ -246,8 +246,7 @@ class GeminiVisionEmbedder:
         )
 
     def embed_asset(self, vision: VisionResult, filename: str = "") -> list[float]:
-        from app.gemini_http import gemini_base_url, gemini_headers, is_vertex_express_key
-        from .seed import LocalStubVisionEmbedder
+        from app.gemini_http import gemini_base_url, gemini_headers
 
         summary_parts = list(vision.tags)
         if vision.mood:
@@ -257,10 +256,6 @@ class GeminiVisionEmbedder:
         if filename:
             summary_parts.append(filename)
         text = ", ".join(summary_parts) or "family photo"
-
-        # Vertex AI Express keys don't expose :embedContent; embed the real Gemini Vision tags locally
-        if is_vertex_express_key(self._api_key):
-            return LocalStubVisionEmbedder.embed_text(text)
 
         url = f"{gemini_base_url(self._api_key)}/{self._embedding_model}:embedContent"
         payload = {
