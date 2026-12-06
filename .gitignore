@@ -8,4 +8,5 @@ dist/
 .env
 *.local
 .DS_Store
-backend/data/seed_photos/
+backend/data/
+docker-compose.override.yml
