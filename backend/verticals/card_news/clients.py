@@ -63,6 +63,8 @@ class GeminiCardCopyWriter:
         self._timeout = timeout
 
     def write_copy(self, prompt: str, *, tags: list[str] | None = None) -> CardCopy:
+        from app.gemini_http import gemini_base_url, gemini_headers
+
         today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
         instruction = (
             "Write warm, concise Korean SNS card copy for a family memory card about 로빈 (Robin). "
@@ -73,12 +75,14 @@ class GeminiCardCopyWriter:
             f"Prompt: {prompt}\n"
             f"Photo tags: {', '.join(tags or [])}"
         )
-        url = f"{self.BASE_URL}/{self._model}:generateContent"
+        url = f"{gemini_base_url(self._api_key)}/{self._model}:generateContent"
         payload = {
-            "contents": [{"parts": [{"text": instruction}]}],
+            "contents": [{"role": "user", "parts": [{"text": instruction}]}],
             "generationConfig": {"responseMimeType": "application/json"},
         }
-        resp = httpx.post(url, params={"key": self._api_key}, json=payload, timeout=self._timeout)
+        resp = httpx.post(
+            url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
+        )
         resp.raise_for_status()
         parsed = json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
         return CardCopy(

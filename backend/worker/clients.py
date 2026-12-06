@@ -214,21 +214,24 @@ class GeminiVisionEmbedder:
         self._timeout = timeout
 
     def analyze_image(self, image_bytes: bytes, mime_type: str = "image/jpeg") -> VisionResult:
-        url = f"{self.BASE_URL}/{self._vision_model}:generateContent"
+        from app.gemini_http import gemini_base_url, gemini_headers
+
+        url = f"{gemini_base_url(self._api_key)}/{self._vision_model}:generateContent"
         b64 = base64.b64encode(image_bytes).decode("ascii")
         payload = {
             "contents": [
                 {
+                    "role": "user",
                     "parts": [
                         {"text": self.VISION_PROMPT},
-                        {"inline_data": {"mime_type": mime_type, "data": b64}},
-                    ]
+                        {"inlineData": {"mimeType": mime_type, "data": b64}},
+                    ],
                 }
             ],
             "generationConfig": {"responseMimeType": "application/json"},
         }
         resp = httpx.post(
-            url, params={"key": self._api_key}, json=payload, timeout=self._timeout
+            url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
         )
         resp.raise_for_status()
         data = resp.json()
@@ -243,6 +246,9 @@ class GeminiVisionEmbedder:
         )
 
     def embed_asset(self, vision: VisionResult, filename: str = "") -> list[float]:
+        from app.gemini_http import gemini_base_url, gemini_headers, is_vertex_express_key
+        from .seed import LocalStubVisionEmbedder
+
         summary_parts = list(vision.tags)
         if vision.mood:
             summary_parts.append(vision.mood)
@@ -252,13 +258,17 @@ class GeminiVisionEmbedder:
             summary_parts.append(filename)
         text = ", ".join(summary_parts) or "family photo"
 
-        url = f"{self.BASE_URL}/{self._embedding_model}:embedContent"
+        # Vertex AI Express keys don't expose :embedContent; embed the real Gemini Vision tags locally
+        if is_vertex_express_key(self._api_key):
+            return LocalStubVisionEmbedder.embed_text(text)
+
+        url = f"{gemini_base_url(self._api_key)}/{self._embedding_model}:embedContent"
         payload = {
             "content": {"parts": [{"text": text}]},
             "outputDimensionality": 768,
         }
         resp = httpx.post(
-            url, params={"key": self._api_key}, json=payload, timeout=self._timeout
+            url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
         )
         resp.raise_for_status()
         values = resp.json()["embedding"]["values"]
