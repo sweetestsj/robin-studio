@@ -161,6 +161,8 @@ class GeminiFourCutGenerator:
         self._timeout = timeout
 
     def plan_script(self, prompt: str) -> FourCutScript:
+        from app.gemini_http import gemini_base_url, gemini_headers
+
         today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
         instruction = (
             "You are planning a warm, cute Korean 4-cut family comic about a toddler named 로빈 (Robin). "
@@ -169,12 +171,14 @@ class GeminiFourCutGenerator:
             '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles)\n'
             f"User story: {prompt}"
         )
-        url = f"{self.BASE_URL}/{self._text_model}:generateContent"
+        url = f"{gemini_base_url(self._api_key)}/{self._text_model}:generateContent"
         payload = {
-            "contents": [{"parts": [{"text": instruction}]}],
+            "contents": [{"role": "user", "parts": [{"text": instruction}]}],
             "generationConfig": {"responseMimeType": "application/json"},
         }
-        resp = httpx.post(url, params={"key": self._api_key}, json=payload, timeout=self._timeout)
+        resp = httpx.post(
+            url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
+        )
         resp.raise_for_status()
         parsed = json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
         captions = [str(c).strip() for c in parsed.get("captions", [])][:4]
@@ -186,22 +190,26 @@ class GeminiFourCutGenerator:
         return FourCutScript(date_label=today, captions=captions, panel_prompts=panel_prompts)
 
     def _call_image_model(self, prompt_text: str, prop_refs: list[bytes] | None) -> bytes:
+        from app.gemini_http import gemini_base_url, gemini_headers
+
         parts: list[dict] = [{"text": prompt_text}]
         for ref_bytes in (prop_refs or [])[:2]:
             parts.append(
                 {
-                    "inline_data": {
-                        "mime_type": "image/jpeg",
+                    "inlineData": {
+                        "mimeType": "image/jpeg",
                         "data": base64.b64encode(ref_bytes).decode("ascii"),
                     }
                 }
             )
-        url = f"{self.BASE_URL}/{self._image_model}:generateContent"
+        url = f"{gemini_base_url(self._api_key)}/{self._image_model}:generateContent"
         payload = {
-            "contents": [{"parts": parts}],
+            "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"responseModalities": ["IMAGE"]},
         }
-        resp = httpx.post(url, params={"key": self._api_key}, json=payload, timeout=self._timeout)
+        resp = httpx.post(
+            url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
+        )
         resp.raise_for_status()
         for part in resp.json()["candidates"][0]["content"]["parts"]:
             inline = part.get("inlineData") or part.get("inline_data")
