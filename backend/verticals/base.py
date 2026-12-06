@@ -126,6 +126,7 @@ class VerticalRegistry:
 def build_default_registry(
     *,
     gemini_api_key: str = "",
+    gemini_image_model: str = "gemini-2.5-flash-image",
     vault_query=None,
 ) -> VerticalRegistry:
     from verticals.card_news import (
@@ -142,7 +143,7 @@ def build_default_registry(
 
     registry = VerticalRegistry()
     fourcut_gen = (
-        GeminiFourCutGenerator(api_key=gemini_api_key)
+        GeminiFourCutGenerator(api_key=gemini_api_key, image_model=gemini_image_model)
         if gemini_api_key
         else FallbackPastelGenerator()
     )

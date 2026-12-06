@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     google_service_account_json: str = ""
     gemini_api_key: str = ""
     gemini_vision_model: str = "gemini-2.5-flash"
+    gemini_image_model: str = "gemini-2.5-flash-image"
     gemini_embedding_model: str = "text-embedding-004"
     worker_max_image_dim: int = 1600
     worker_burst_window_seconds: int = 90

@@ -56,20 +56,38 @@ def create_app(
             )
         )
     if vault_query is None:
-        vault_query = (
-            InMemoryVaultQuery()
-            if use_in_memory
-            else PostgresS3VaultQuery(
+        if use_in_memory:
+            vault_query = InMemoryVaultQuery()
+        else:
+            from worker.clients import GeminiVisionEmbedder
+            from worker.models import VisionResult
+            from worker.seed import LocalStubVisionEmbedder
+
+            if settings.gemini_api_key:
+                _embedder = GeminiVisionEmbedder(
+                    api_key=settings.gemini_api_key,
+                    vision_model=settings.gemini_vision_model,
+                    embedding_model=settings.gemini_embedding_model,
+                )
+
+                def _embed_query(text: str) -> list[float]:
+                    return _embedder.embed_asset(VisionResult(tags=[text]))
+
+            else:
+                _embed_query = LocalStubVisionEmbedder.embed_text
+
+            vault_query = PostgresS3VaultQuery(
                 database_url=settings.database_url,
                 s3_endpoint_url=settings.s3_endpoint_url,
                 s3_access_key=settings.s3_access_key,
                 s3_secret_key=settings.s3_secret_key,
                 s3_bucket=settings.s3_bucket,
+                embed_fn=_embed_query,
             )
-        )
     if vertical_registry is None:
         vertical_registry = build_default_registry(
             gemini_api_key=settings.gemini_api_key,
+            gemini_image_model=settings.gemini_image_model,
             vault_query=vault_query,
         )
 
