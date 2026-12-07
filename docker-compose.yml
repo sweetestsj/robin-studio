@@ -37,6 +37,7 @@ services:
       ROBIN_GEMINI_VISION_MODEL: ${ROBIN_GEMINI_VISION_MODEL:-gemini-3.1-flash-lite}
       ROBIN_GEMINI_SCRIPT_MODEL: ${ROBIN_GEMINI_SCRIPT_MODEL:-gemini-3.5-flash}
       ROBIN_GEMINI_IMAGE_MODEL: ${ROBIN_GEMINI_IMAGE_MODEL:-gemini-3-pro-image}
+      ROBIN_ACCESS_CODE: ${ROBIN_ACCESS_CODE:-}
     depends_on:
       postgres:
         condition: service_healthy

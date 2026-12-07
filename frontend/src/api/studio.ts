@@ -15,6 +15,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
@@ -34,6 +35,28 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   return (await res.json()) as T;
+}
+
+export interface AuthStatus {
+  required: boolean;
+  authenticated: boolean;
+}
+
+export function getAuthStatus(): Promise<AuthStatus> {
+  return request<AuthStatus>("/api/auth/status");
+}
+
+export function loginWithPasscode(code: string): Promise<AuthStatus> {
+  return request<AuthStatus>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export function logoutPasscode(): Promise<AuthStatus> {
+  return request<AuthStatus>("/api/auth/logout", {
+    method: "POST",
+  });
 }
 
 export function createSession(
