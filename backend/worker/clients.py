@@ -245,12 +245,13 @@ class GeminiVisionEmbedder:
         data = resp.json()
         text = data["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(text)
+        raw_eyes = parsed.get("eyes_open_score")
         return VisionResult(
             tags=[str(t) for t in parsed.get("tags", []) if str(t).strip()],
             mood=parsed.get("mood"),
             age_label=parsed.get("age_label"),
             face_bbox=parsed.get("face_bbox"),
-            eyes_open_score=float(parsed.get("eyes_open_score", 1.0)),
+            eyes_open_score=float(raw_eyes) if raw_eyes is not None else 1.0,
         )
 
     def embed_asset(self, vision: VisionResult, filename: str = "") -> list[float]:
