@@ -218,3 +218,38 @@ def test_end_to_end_api_renders_real_robin_4cut_png():
     assert png_v2.status_code == 200
     with Image.open(io.BytesIO(png_v2.content)) as img:
         assert img.size == (640, 1920)
+
+
+def test_handler_attaches_vault_reference_photos():
+    from verticals.vault_query import InMemoryVaultQuery, VaultCandidate, make_fallback_photo_bytes
+
+    captured_refs: list[bytes] = []
+
+    class RefSpyGenerator(FallbackPastelGenerator):
+        def generate_grid_2x2(self, panel_prompts, *, prop_descriptions=None, prop_refs=None):
+            if prop_refs:
+                captured_refs.extend(prop_refs)
+            return super().generate_grid_2x2(
+                panel_prompts, prop_descriptions=prop_descriptions, prop_refs=prop_refs
+            )
+
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(
+                asset_id=7,
+                drive_file_id="gp_7",
+                s3_key="vault/photos/2026/05/gp_7.jpg",
+                source_type="photo",
+                tags=["로빈", "딸기", "웃음"],
+                image_bytes=make_fallback_photo_bytes(size=(1200, 900)),
+            )
+        ]
+    )
+    handler = RobinFourCutHandler(generator=RefSpyGenerator(), vault=vault)
+    ctx = VerticalContext(fonts_dir=str(FONTS_DIR), session_id="s_ref", version=1)
+    out = handler.generate_draft("딸기 먹으며 웃는 로빈이", ctx)
+
+    assert out.spec["ref_asset_ids"] == [7]
+    assert len(captured_refs) == 1
+    assert len(captured_refs[0]) > 500
+

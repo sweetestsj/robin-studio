@@ -152,7 +152,7 @@ def build_default_registry(
         if gemini_api_key
         else FallbackPastelGenerator()
     )
-    registry.register(RobinFourCutHandler(generator=fourcut_gen))
+    registry.register(RobinFourCutHandler(generator=fourcut_gen, vault=vault_query))
 
     copywriter = (
         GeminiCardCopyWriter(api_key=gemini_api_key, model=gemini_text_model)

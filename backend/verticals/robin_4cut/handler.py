@@ -32,8 +32,40 @@ class RobinFourCutHandler:
     vertical_id: VerticalId = "robin_4cut"
     media_type: MediaType = "image/png"
 
-    def __init__(self, generator: FourCutGenerator | None = None) -> None:
+    def __init__(
+        self,
+        generator: FourCutGenerator | None = None,
+        vault=None,
+    ) -> None:
         self._generator: FourCutGenerator = generator or FallbackPastelGenerator()
+        self._vault = vault
+
+    def _fetch_reference_photos(
+        self, prompt: str, *, max_refs: int = 2
+    ) -> tuple[list[bytes], list[int], list[str]]:
+        if self._vault is None:
+            return [], [], []
+        try:
+            matches = self._vault.search(prompt, limit=max_refs)
+        except Exception:
+            return [], [], []
+        refs: list[bytes] = []
+        ids: list[int] = []
+        tags: list[str] = []
+        for cand in matches[:max_refs]:
+            try:
+                raw = self._vault.load_image_bytes(cand)
+                with Image.open(io.BytesIO(raw)) as img:
+                    rgb = img.convert("RGB")
+                    rgb.thumbnail((768, 768), Image.Resampling.LANCZOS)
+                    buf = io.BytesIO()
+                    rgb.save(buf, format="JPEG", quality=85)
+                    refs.append(buf.getvalue())
+                ids.append(cand.asset_id)
+                tags.extend(cand.tags[:3])
+            except Exception:
+                continue
+        return refs, ids, list(dict.fromkeys(tags))[:6]
 
     def _render(self, spec: dict[str, Any], context: VerticalContext) -> VerticalOutput:
         panels = [_decode_panel(b) for b in spec["panels_b64"]]
@@ -50,7 +82,12 @@ class RobinFourCutHandler:
 
     def generate_draft(self, prompt: str, context: VerticalContext) -> VerticalOutput:
         script = self._generator.plan_script(prompt)
-        grid_bytes = self._generator.generate_grid_2x2(script.panel_prompts)
+        ref_bytes, ref_ids, ref_tags = self._fetch_reference_photos(prompt)
+        grid_bytes = self._generator.generate_grid_2x2(
+            script.panel_prompts,
+            prop_descriptions=ref_tags or None,
+            prop_refs=ref_bytes or None,
+        )
         panels = split_2x2_grid(grid_bytes)
         spec: dict[str, Any] = {
             "vertical": self.vertical_id,
@@ -60,6 +97,7 @@ class RobinFourCutHandler:
             "captions": list(script.captions),
             "panel_prompts": list(script.panel_prompts),
             "panels_b64": [_encode_panel(p) for p in panels],
+            "ref_asset_ids": ref_ids,
             "regen_count": 0,
         }
         return self._render(spec, context)
@@ -106,14 +144,24 @@ class RobinFourCutHandler:
                 panel_prompts = list(spec.get("panel_prompts", [prompt] * 4))
                 updated_prompt = f"{panel_prompts[idx]}. Feedback: {feedback}"
                 panel_prompts[idx] = updated_prompt
-                new_panel_bytes = self._generator.generate_single_panel(updated_prompt)
+                ref_bytes, _, ref_tags = self._fetch_reference_photos(prompt)
+                new_panel_bytes = self._generator.generate_single_panel(
+                    updated_prompt,
+                    prop_descriptions=ref_tags or None,
+                    prop_refs=ref_bytes or None,
+                )
                 with Image.open(io.BytesIO(new_panel_bytes)) as img:
                     spec["panels_b64"][idx] = _encode_panel(img)
                 spec["panel_prompts"] = panel_prompts
                 spec["regen_count"] = int(spec.get("regen_count", 0)) + 1
             elif decision.layout is None:
                 # Generic redraw without panel index -> regenerate panel 1
-                new_panel_bytes = self._generator.generate_single_panel(f"{prompt}. {feedback}")
+                ref_bytes, _, ref_tags = self._fetch_reference_photos(prompt)
+                new_panel_bytes = self._generator.generate_single_panel(
+                    f"{prompt}. {feedback}",
+                    prop_descriptions=ref_tags or None,
+                    prop_refs=ref_bytes or None,
+                )
                 with Image.open(io.BytesIO(new_panel_bytes)) as img:
                     spec["panels_b64"][0] = _encode_panel(img)
                 spec["regen_count"] = int(spec.get("regen_count", 0)) + 1

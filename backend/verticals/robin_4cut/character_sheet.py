@@ -17,20 +17,29 @@ NO_TEXT_GUARDRAIL = (
 )
 
 
+REFERENCE_PHOTO_INSTRUCTION = (
+    "IMPORTANT CHARACTER REFERENCE: Use the attached real reference photo(s) of the child (로빈 / Robin) "
+    "to faithfully match their actual face, eyes, hairstyle, age, and likeness across all panels, "
+    "translated into a soft Korean pastel storybook watercolor & gouache 4-cut cartoon style."
+)
+
+
 def build_2x2_grid_prompt(
     panel_prompts: list[str],
     *,
     prop_descriptions: list[str] | None = None,
+    has_reference_photos: bool = False,
 ) -> str:
     """Build a text-free 2x2 pastel illustration prompt locked to the Robin Character Sheet."""
     if len(panel_prompts) != 4:
         raise ValueError("Expected exactly 4 panel prompts")
+    ref_line = f"{REFERENCE_PHOTO_INSTRUCTION}\n\n" if has_reference_photos else ""
     props_line = ""
     if prop_descriptions:
         props_line = f"\nVault Prop References to weave naturally into the scenes: {', '.join(prop_descriptions)}."
 
     return (
-        f"{ROBIN_CHARACTER_SHEET}{props_line}\n\n"
+        f"{ref_line}{ROBIN_CHARACTER_SHEET}{props_line}\n\n"
         "Create a clean 2x2 four-panel square grid illustration (4 equal quadrants, thin white gutter, "
         "no outer border, no panel numbers):\n"
         f"- Top-left panel (1): {panel_prompts[0]}\n"
@@ -45,13 +54,15 @@ def build_single_panel_prompt(
     panel_prompt: str,
     *,
     prop_descriptions: list[str] | None = None,
+    has_reference_photos: bool = False,
 ) -> str:
     """Build a text-free single square panel prompt for targeted panel regeneration."""
+    ref_line = f"{REFERENCE_PHOTO_INSTRUCTION}\n\n" if has_reference_photos else ""
     props_line = ""
     if prop_descriptions:
         props_line = f"\nVault Prop References: {', '.join(prop_descriptions)}."
     return (
-        f"{ROBIN_CHARACTER_SHEET}{props_line}\n\n"
+        f"{ref_line}{ROBIN_CHARACTER_SHEET}{props_line}\n\n"
         f"Single square illustration panel: {panel_prompt}\n\n"
         f"{NO_TEXT_GUARDRAIL}"
     )
