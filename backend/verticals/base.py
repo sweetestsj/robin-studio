@@ -126,7 +126,7 @@ class VerticalRegistry:
 def build_default_registry(
     *,
     gemini_api_key: str = "",
-    gemini_image_model: str = "gemini-2.5-flash-image",
+    gemini_image_model: str = "gemini-3.1-flash-image",
     vault_query=None,
 ) -> VerticalRegistry:
     from verticals.card_news import (
