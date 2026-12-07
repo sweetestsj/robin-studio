@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     server: {
       port: 6377,
+      allowedHosts: [".ts.net"],
       proxy: {
         "/api": {
           target: proxyTarget,
