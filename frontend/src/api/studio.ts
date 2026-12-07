@@ -36,10 +36,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function createSession(vertical: VerticalId, prompt: string): Promise<StudioSession> {
+export function createSession(
+  vertical: VerticalId,
+  prompt: string,
+  options?: Record<string, unknown>,
+): Promise<StudioSession> {
   return request<StudioSession>("/api/sessions", {
     method: "POST",
-    body: JSON.stringify({ vertical, prompt }),
+    body: JSON.stringify({ vertical, prompt, options: options ?? {} }),
   });
 }
 

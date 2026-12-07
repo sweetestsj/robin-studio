@@ -39,16 +39,26 @@ class CountingGenerator(FallbackPastelGenerator):
         self.plan_calls += 1
         return super().plan_script(prompt)
 
-    def generate_grid_2x2(self, panel_prompts, *, prop_descriptions=None, prop_refs=None):
+    def generate_grid_2x2(
+        self, panel_prompts, *, prop_descriptions=None, prop_refs=None, style_id="pastel"
+    ):
         self.grid_calls += 1
         return super().generate_grid_2x2(
-            panel_prompts, prop_descriptions=prop_descriptions, prop_refs=prop_refs
+            panel_prompts,
+            prop_descriptions=prop_descriptions,
+            prop_refs=prop_refs,
+            style_id=style_id,
         )
 
-    def generate_single_panel(self, panel_prompt, *, prop_descriptions=None, prop_refs=None):
+    def generate_single_panel(
+        self, panel_prompt, *, prop_descriptions=None, prop_refs=None, style_id="pastel"
+    ):
         self.panel_calls += 1
         return super().generate_single_panel(
-            panel_prompt, prop_descriptions=prop_descriptions, prop_refs=prop_refs
+            panel_prompt,
+            prop_descriptions=prop_descriptions,
+            prop_refs=prop_refs,
+            style_id=style_id,
         )
 
 
@@ -226,11 +236,16 @@ def test_handler_mixes_1_to_3_real_robin_photos_and_swaps_at_zero_cost():
     captured_refs: list[bytes] = []
 
     class RefSpyGenerator(CountingGenerator):
-        def generate_grid_2x2(self, panel_prompts, *, prop_descriptions=None, prop_refs=None):
+        def generate_grid_2x2(
+            self, panel_prompts, *, prop_descriptions=None, prop_refs=None, style_id="pastel"
+        ):
             if prop_refs:
                 captured_refs.extend(prop_refs)
             return super().generate_grid_2x2(
-                panel_prompts, prop_descriptions=prop_descriptions, prop_refs=prop_refs
+                panel_prompts,
+                prop_descriptions=prop_descriptions,
+                prop_refs=prop_refs,
+                style_id=style_id,
             )
 
     vault = InMemoryVaultQuery(
@@ -270,5 +285,45 @@ def test_handler_mixes_1_to_3_real_robin_photos_and_swaps_at_zero_cost():
     out3 = handler.generate_draft("딸기 먹으며 웃는 로빈이 사진 3장", ctx)
     assert out3.spec["real_photo_slots"] == [0, 1, 3]
     assert len(out3.spec["real_asset_ids"]) == 3
+
+
+def test_drawing_style_presets_and_korean_style_switch():
+    from verticals.robin_4cut.character_sheet import STYLE_PRESETS, detect_style_from_text
+
+    assert set(STYLE_PRESETS.keys()) == {
+        "pastel",
+        "instatoon",
+        "ghibli",
+        "crayon",
+        "clay3d",
+        "slamdunk",
+        "hajime",
+    }
+    assert detect_style_from_text("슬램덩크 스타일로 그려줘") == "slamdunk"
+    assert detect_style_from_text("더파이팅풍으로 바꿔줘") == "hajime"
+
+    app = create_app(use_in_memory=True)
+    client = TestClient(app)
+    res = client.post(
+        "/api/sessions",
+        json={
+            "vertical": "robin_4cut",
+            "prompt": "딸기 먹는 로빈이",
+            "options": {"style": "slamdunk"},
+        },
+    )
+    assert res.status_code == 201
+    session = res.json()
+    assert session["versions"][0]["spec"]["style"] == "slamdunk"
+    assert session["versions"][0]["spec"]["style_label"] == "슬램덩크풍"
+
+    res2 = client.post(
+        f"/api/sessions/{session['id']}/feedback",
+        json={"feedback": "더파이팅풍 스타일로 바꿔줘"},
+    )
+    assert res2.status_code == 200
+    assert res2.json()["versions"][-1]["spec"]["style"] == "hajime"
+    assert res2.json()["versions"][-1]["spec"]["style_label"] == "더파이팅풍"
+
 
 

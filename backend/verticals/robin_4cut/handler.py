@@ -127,6 +127,12 @@ class RobinFourCutHandler:
         return VerticalOutput(spec=spec, media_bytes=png_bytes, media_type="image/png")
 
     def generate_draft(self, prompt: str, context: VerticalContext) -> VerticalOutput:
+        from .character_sheet import DEFAULT_STYLE_ID, detect_style_from_text, get_style_preset
+
+        raw_style = context.options.get("style") if context.options else None
+        detected = detect_style_from_text(prompt)
+        preset = get_style_preset(str(raw_style) if raw_style else (detected or DEFAULT_STYLE_ID))
+
         script = self._generator.plan_script(prompt)
         desired_real = _requested_real_photo_count(prompt, default_count=self._default_real_photos)
         vault_photos = self._fetch_vault_photos(prompt, limit=desired_real)
@@ -138,6 +144,7 @@ class RobinFourCutHandler:
             script.panel_prompts,
             prop_descriptions=ref_tags or None,
             prop_refs=ref_jpegs or None,
+            style_id=preset.id,
         )
         panels = split_2x2_grid(grid_bytes)
 
@@ -157,6 +164,8 @@ class RobinFourCutHandler:
             "header_text": "로빈네컷",
             "date_label": script.date_label,
             "layout": "2x2",
+            "style": preset.id,
+            "style_label": preset.label_ko,
             "captions": list(script.captions),
             "panel_prompts": list(script.panel_prompts),
             "panels_b64": [_encode_panel(p) for p in panels],
@@ -176,12 +185,16 @@ class RobinFourCutHandler:
         decision: FeedbackDecision,
         context: VerticalContext,
     ) -> VerticalOutput:
+        from .character_sheet import DEFAULT_STYLE_ID, detect_style_from_text, get_style_preset
+
         if not prev_spec or "panels_b64" not in prev_spec:
             return self.generate_draft(prompt, context)
 
         spec = copy.deepcopy(prev_spec)
         spec["last_feedback"] = feedback
         spec["last_feedback_kind"] = decision.kind
+        current_style = str(spec.get("style", DEFAULT_STYLE_ID))
+        requested_style = detect_style_from_text(feedback)
 
         if decision.kind == "text_edit":
             # Instant $0 deterministic re-composite without calling the image model!
@@ -234,9 +247,35 @@ class RobinFourCutHandler:
                 spec["seen_asset_ids"] = sorted(seen)
             return self._render(spec, context)
 
+        if decision.kind == "toggle_stylize" or (
+            requested_style is not None and requested_style != current_style
+        ):
+            # Re-draw cartoon panels in the newly requested style while keeping existing real Robin photos!
+            next_preset = get_style_preset(requested_style or current_style)
+            vault_photos = self._fetch_vault_photos(prompt, limit=2)
+            ref_jpegs = [p["ref_jpeg"] for p in vault_photos]
+            ref_tags = list(dict.fromkeys(t for p in vault_photos for t in p["tags"]))[:6]
+            grid_bytes = self._generator.generate_grid_2x2(
+                list(spec.get("panel_prompts", [prompt] * 4)),
+                prop_descriptions=ref_tags or None,
+                prop_refs=ref_jpegs or None,
+                style_id=next_preset.id,
+            )
+            new_panels = split_2x2_grid(grid_bytes)
+            old_panels = [_decode_panel(b) for b in spec["panels_b64"]]
+            for slot_idx in spec.get("real_photo_slots", []):
+                if 0 <= slot_idx < 4:
+                    new_panels[slot_idx] = old_panels[slot_idx]
+            spec["panels_b64"] = [_encode_panel(p) for p in new_panels]
+            spec["style"] = next_preset.id
+            spec["style_label"] = next_preset.label_ko
+            spec["regen_count"] = int(spec.get("regen_count", 0)) + 1
+            return self._render(spec, context)
+
         if decision.kind == "regen_panel":
             if decision.layout:
                 spec["layout"] = decision.layout
+            active_style = requested_style or current_style
             if decision.panel_index is not None and 1 <= decision.panel_index <= 4:
                 idx = decision.panel_index - 1
                 panel_prompts = list(spec.get("panel_prompts", [prompt] * 4))
@@ -249,6 +288,7 @@ class RobinFourCutHandler:
                     updated_prompt,
                     prop_descriptions=ref_tags or None,
                     prop_refs=ref_jpegs or None,
+                    style_id=active_style,
                 )
                 with Image.open(io.BytesIO(new_panel_bytes)) as img:
                     spec["panels_b64"][idx] = _encode_panel(img)
@@ -262,6 +302,7 @@ class RobinFourCutHandler:
                     f"{prompt}. {feedback}",
                     prop_descriptions=ref_tags or None,
                     prop_refs=ref_jpegs or None,
+                    style_id=active_style,
                 )
                 with Image.open(io.BytesIO(new_panel_bytes)) as img:
                     spec["panels_b64"][0] = _encode_panel(img)
@@ -269,9 +310,15 @@ class RobinFourCutHandler:
             return self._render(spec, context)
 
         # regen_all or other full visual change
-        fresh = self.generate_draft(f"{prompt} ({feedback})", context)
+        fresh_ctx = VerticalContext(
+            fonts_dir=context.fonts_dir,
+            session_id=context.session_id,
+            version=context.version,
+            options={"style": requested_style or current_style},
+        )
+        fresh = self.generate_draft(f"{prompt} ({feedback})", fresh_ctx)
         if decision.layout:
             fresh.spec["layout"] = decision.layout
-            return self._render(fresh.spec, context)
+            return self._render(fresh.spec, fresh_ctx)
         fresh.spec["regen_count"] = int(prev_spec.get("regen_count", 0)) + 1
         return fresh

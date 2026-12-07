@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createSession, resetSession, submitFeedback } from "../api/studio";
 import {
   FEEDBACK_KIND_LABELS,
+  ROBIN_4CUT_STYLES,
+  RobinStyleId,
   SessionVersion,
   StudioSession,
   VERTICALS,
@@ -22,6 +24,7 @@ export function StudioWorkspace({
 }: StudioWorkspaceProps) {
   const meta = VERTICALS[vertical];
   const [prompt, setPrompt] = useState("");
+  const [selectedStyle, setSelectedStyle] = useState<RobinStyleId>("pastel");
   const [feedback, setFeedback] = useState("");
   const [selectedVersionNum, setSelectedVersionNum] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +55,8 @@ export function StudioWorkspace({
     setError(null);
     setNotice(null);
     try {
-      const created = await createSession(vertical, trimmed);
+      const options = vertical === "robin_4cut" ? { style: selectedStyle } : undefined;
+      const created = await createSession(vertical, trimmed, options);
       onSessionChange(created);
       setPrompt("");
     } catch (err) {
@@ -155,6 +159,26 @@ export function StudioWorkspace({
 
       {!session ? (
         <form className="card prompt-card" onSubmit={handleGenerateDraft}>
+          {vertical === "robin_4cut" && (
+            <div className="style-picker">
+              <span className="field-label">그림 스타일</span>
+              <div className="chip-row" role="radiogroup" aria-label="그림 스타일 선택">
+                {ROBIN_4CUT_STYLES.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedStyle === st.id}
+                    className={`chip ${selectedStyle === st.id ? "chip-active" : ""}`}
+                    disabled={busy}
+                    onClick={() => setSelectedStyle(st.id)}
+                  >
+                    {st.emoji} {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <label className="field-label" htmlFor={`prompt-${vertical}`}>
             어떤 추억을 만들어 볼까요?
           </label>

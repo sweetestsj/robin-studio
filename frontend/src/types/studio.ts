@@ -110,3 +110,29 @@ export const FEEDBACK_KIND_LABELS: Record<FeedbackKind, string> = {
   regen_all: "전체 재생성",
   reset: "초기화",
 };
+
+export type RobinStyleId =
+  | "pastel"
+  | "instatoon"
+  | "ghibli"
+  | "crayon"
+  | "clay3d"
+  | "slamdunk"
+  | "hajime";
+
+export interface RobinStyleOption {
+  id: RobinStyleId;
+  label: string;
+  emoji: string;
+}
+
+export const ROBIN_4CUT_STYLES: readonly RobinStyleOption[] = [
+  { id: "pastel", label: "파스텔 동화", emoji: "🌸" },
+  { id: "instatoon", label: "인스타툰", emoji: "✏️" },
+  { id: "ghibli", label: "지브리 감성", emoji: "🌿" },
+  { id: "crayon", label: "크레파스 일기", emoji: "🖍️" },
+  { id: "clay3d", label: "클레이 3D", emoji: "🧸" },
+  { id: "slamdunk", label: "슬램덩크풍", emoji: "🏀" },
+  { id: "hajime", label: "더파이팅풍", emoji: "🥊" },
+] as const;
+
