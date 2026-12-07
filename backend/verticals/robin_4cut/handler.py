@@ -84,12 +84,18 @@ class RobinFourCutHandler:
         if self._vault is None:
             return []
         try:
+            import random
             from verticals.vault_query import select_diverse_candidates
 
-            pool = self._vault.search(prompt, limit=max(limit * 4, 12), exclude_ids=exclude_ids)
+            pool = self._vault.search(prompt, limit=max(limit * 6, 18), exclude_ids=exclude_ids)
             if not pool and exclude_ids:
-                pool = self._vault.search(prompt, limit=max(limit * 4, 12))
-            matches = select_diverse_candidates(pool, limit, min_hours_apart=2.0)
+                pool = self._vault.search(prompt, limit=max(limit * 6, 18))
+            diverse = select_diverse_candidates(pool, max(limit * 3, 6), min_hours_apart=2.0)
+            if len(diverse) > limit and exclude_ids is None:
+                # Sample from top diverse semantic matches so a single hub photo doesn't dominate
+                matches = random.sample(diverse, limit)
+            else:
+                matches = diverse[:limit]
         except Exception:
             return []
 

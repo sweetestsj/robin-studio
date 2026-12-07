@@ -96,6 +96,51 @@ def select_diverse_candidates(
     return chosen
 
 
+import re as _re
+
+_NEGATION_RE = _re.compile(
+    r"([가-힣a-zA-Z0-9]+?)(?:사진|이미지|컷)?\s*(?:은|는|이|가)?\s*(?:쓰지\s*말\S*|쓰지\s*마\S*|제외\S*|빼고|말고|사용하지\s*말\S*)"
+)
+_NEGATION_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "백일": ("백일", "100일", "100-day", "100 days", "baekil", "돌잔치"),
+    "돌": ("돌", "돌잔치", "first birthday"),
+}
+
+
+def parse_query_negations(prompt: str) -> tuple[str, list[str]]:
+    """Strip Korean negation clauses from a search prompt and return `(positive_query, negative_terms)`."""
+    neg_terms: list[str] = []
+
+    def _collect(match: _re.Match[str]) -> str:
+        stem = match.group(1).strip().lower()
+        if stem:
+            neg_terms.append(stem)
+            for key, syns in _NEGATION_SYNONYMS.items():
+                if key in stem:
+                    neg_terms.extend(syns)
+        return " "
+
+    cleaned = _NEGATION_RE.sub(_collect, prompt)
+    positive = " ".join(cleaned.split()).strip(" .,") or prompt
+    return positive, list(dict.fromkeys(neg_terms))
+
+
+def filter_negated_candidates(
+    candidates: list[VaultCandidate],
+    negative_terms: list[str],
+) -> list[VaultCandidate]:
+    """Exclude any VaultCandidate whose tags or mood contain a negated term."""
+    if not negative_terms:
+        return candidates
+    filtered: list[VaultCandidate] = []
+    for cand in candidates:
+        haystack = " ".join([*(t.lower() for t in cand.tags), (cand.mood or "").lower()])
+        if any(term in haystack for term in negative_terms):
+            continue
+        filtered.append(cand)
+    return filtered or candidates
+
+
 class InMemoryVaultQuery:
     """Hermetic in-memory Vault query for unit/integration tests and zero-DB dev."""
 
@@ -126,9 +171,11 @@ class InMemoryVaultQuery:
         limit: int = 10,
         exclude_ids: set[int] | None = None,
     ) -> list[VaultCandidate]:
+        positive_query, neg_terms = parse_query_negations(prompt)
         excluded = exclude_ids or set()
         pool = [c for c in self._candidates if c.asset_id not in excluded]
-        pool.sort(key=lambda c: self._relevance_score(prompt, c), reverse=True)
+        pool = filter_negated_candidates(pool, neg_terms)
+        pool.sort(key=lambda c: self._relevance_score(positive_query, c), reverse=True)
         return pool[:limit]
 
     def load_image_bytes(self, candidate: VaultCandidate) -> bytes:
@@ -185,11 +232,13 @@ class PostgresS3VaultQuery:
         limit: int = 10,
         exclude_ids: set[int] | None = None,
     ) -> list[VaultCandidate]:
+        positive_query, neg_terms = parse_query_negations(prompt)
         excluded = list(exclude_ids or [])
+        fetch_limit = max(limit * 3, 24) if neg_terms else limit
         vec_literal: str | None = None
         if self._embed_fn is not None:
             try:
-                vec = self._embed_fn(prompt)
+                vec = self._embed_fn(positive_query)
                 if vec:
                     vec_literal = "[" + ",".join(f"{v:.6f}" for v in vec) + "]"
             except Exception:
@@ -207,7 +256,7 @@ class PostgresS3VaultQuery:
                         ORDER BY embedding <=> %s::vector
                         LIMIT %s
                         """,
-                        (excluded or None, excluded or None, vec_literal, limit),
+                        (excluded or None, excluded or None, vec_literal, fetch_limit),
                     )
                 else:
                     cur.execute(
@@ -218,9 +267,11 @@ class PostgresS3VaultQuery:
                         ORDER BY taken_at DESC NULLS LAST, id DESC
                         LIMIT %s
                         """,
-                        (excluded or None, excluded or None, limit),
+                        (excluded or None, excluded or None, fetch_limit),
                     )
-                return [self._row_to_candidate(r) for r in cur.fetchall()]
+                results = [self._row_to_candidate(r) for r in cur.fetchall()]
+        results = filter_negated_candidates(results, neg_terms)
+        return results[:limit]
 
     def load_image_bytes(self, candidate: VaultCandidate) -> bytes:
         if candidate.image_bytes is not None:

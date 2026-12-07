@@ -370,5 +370,23 @@ def test_select_diverse_candidates_skips_same_event_burst():
     assert [c.asset_id for c in picked] == [1, 3]
 
 
+def test_korean_negation_excludes_baekil_photos():
+    from verticals.vault_query import InMemoryVaultQuery, VaultCandidate, parse_query_negations
+
+    pos, negs = parse_query_negations("로빈이가 연예인 되는 만화. 백일사진 쓰지말것")
+    assert "백일" not in pos
+    assert "백일" in negs and "100-day" in negs
+
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(1, "d1", "k1", "photo", tags=["로빈", "백일", "100-day", "연예인"]),
+            VaultCandidate(2, "d2", "k2", "photo", tags=["로빈", "웃음", "공원"]),
+        ]
+    )
+    results = vault.search("로빈이가 연예인 되는 만화. 백일사진 쓰지말것", limit=2)
+    assert [r.asset_id for r in results] == [2]
+
+
+
 
 
