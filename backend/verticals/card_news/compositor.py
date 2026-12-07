@@ -25,6 +25,11 @@ def _face_aware_fit(
     return ImageOps.fit(img.convert("RGB"), target_size, method=Image.Resampling.LANCZOS, centering=centering)
 
 
+def _measure_w(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont) -> int:
+    bbox = draw.textbbox((0, 0), text, font=font)
+    return int(bbox[2] - bbox[0])
+
+
 def _wrap_lines(
     draw: ImageDraw.ImageDraw,
     text: str,
@@ -32,28 +37,96 @@ def _wrap_lines(
     max_width: int,
     max_lines: int,
 ) -> list[str]:
+    """Wrap text with Korean/English word-boundary preservation and balanced 2-line breaks."""
     cleaned = " ".join(text.strip().split())
     if not cleaned:
         return []
+    if _measure_w(draw, cleaned, font) <= max_width or max_lines <= 1:
+        if _measure_w(draw, cleaned, font) <= max_width:
+            return [cleaned]
+        trimmed = cleaned
+        while trimmed and _measure_w(draw, trimmed + "…", font) > max_width:
+            trimmed = trimmed[:-1]
+        return [(trimmed.rstrip() or "") + "…"]
+
+    words = cleaned.split(" ")
+
+    # Balanced 2-line split at word boundaries (prefers natural punctuation pauses & equal line lengths)
+    if max_lines == 2 and len(words) >= 2:
+        best_pair: tuple[str, str] | None = None
+        best_cost = float("inf")
+        for k in range(1, len(words)):
+            l1 = " ".join(words[:k])
+            l2 = " ".join(words[k:])
+            w1 = _measure_w(draw, l1, font)
+            w2 = _measure_w(draw, l2, font)
+            if w1 <= max_width and w2 <= max_width:
+                cost = float(abs(w1 - w2))
+                # Strongly prefer breaking right after natural clause punctuation (! ? . , · ~)
+                if l1[-1] in "!?.,·~:—-":
+                    cost -= max_width * 0.35
+                # Avoid tiny 1-word orphan on line 2 when better splits exist
+                if len(words) - k == 1 and w2 < max_width * 0.25:
+                    cost += max_width * 0.30
+                if cost < best_cost:
+                    best_cost = cost
+                    best_pair = (l1, l2)
+        if best_pair is not None:
+            return [best_pair[0], best_pair[1]]
+
+    # General word-boundary greedy wrapping (keep-all); only splits mid-word if a single word > max_width
     lines: list[str] = []
     cur = ""
-    for ch in cleaned:
-        cand = cur + ch
-        if draw.textbbox((0, 0), cand, font=font)[2] <= max_width or not cur:
+    overflow = False
+    for idx, word in enumerate(words):
+        cand = f"{cur} {word}" if cur else word
+        if _measure_w(draw, cand, font) <= max_width:
             cur = cand
-        else:
-            lines.append(cur.strip())
-            cur = ch
-            if len(lines) == max_lines - 1:
+            continue
+        if cur:
+            lines.append(cur)
+            cur = ""
+            if len(lines) == max_lines:
+                overflow = True
                 break
+        if _measure_w(draw, word, font) <= max_width:
+            cur = word
+        else:
+            # Single token wider than max_width: split by character as last resort
+            chunk = ""
+            for ch in word:
+                if _measure_w(draw, chunk + ch, font) <= max_width or not chunk:
+                    chunk += ch
+                else:
+                    lines.append(chunk)
+                    chunk = ch
+                    if len(lines) == max_lines:
+                        overflow = True
+                        break
+            if overflow:
+                break
+            cur = chunk
+        if len(lines) == max_lines - 1 and idx < len(words) - 1:
+            # Remaining words go onto the last line; check overflow cleanly below
+            rest = " ".join([cur, *words[idx + 1 :]]).strip()
+            if _measure_w(draw, rest, font) <= max_width:
+                lines.append(rest)
+                cur = ""
+            else:
+                trimmed = rest
+                while trimmed and _measure_w(draw, trimmed + "…", font) > max_width:
+                    trimmed = trimmed[:-1]
+                lines.append((trimmed.rstrip() or "") + "…")
+                cur = ""
+            break
+
     if cur and len(lines) < max_lines:
-        lines.append(cur.strip())
-    consumed = sum(len(l) for l in lines)
-    if consumed < len(cleaned) and lines:
-        last = lines[-1]
-        while last and draw.textbbox((0, 0), last + "…", font=font)[2] > max_width:
+        lines.append(cur)
+    if overflow and lines:
+        last = lines[-1].rstrip("…")
+        while last and _measure_w(draw, last + "…", font) > max_width:
             last = last[:-1]
-        lines[-1] = (last or "") + "…"
+        lines[-1] = (last.rstrip() or "") + "…"
     return lines
 
 
