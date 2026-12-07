@@ -245,3 +245,25 @@ def test_card_news_hybrid_reranking_excludes_unrelated_baekil_photo():
     out = handler.generate_draft("공원에서 즐겁게 산책하는 로빈이", ctx)
     assert out.spec["asset_id"] == 202
 
+
+def test_card_news_wrap_lines_balances_words_and_avoids_midword_splits():
+    from PIL import ImageDraw, ImageFont
+    from app.fonts import font_path
+    from verticals.card_news.compositor import _wrap_lines
+
+    canvas = Image.new("RGB", (1080, 1350))
+    draw = ImageDraw.Draw(canvas)
+    font = ImageFont.truetype(str(font_path("jua", FONTS_DIR)), 68)
+    max_w = 1080 - 128
+
+    # Natural punctuation break: never slices "응원" into "응" / "원"
+    lines = _wrap_lines(draw, "엄마 힘내라! 로빈이의 사랑스러운 응원", font, max_w, max_lines=2)
+    assert lines == ["엄마 힘내라!", "로빈이의 사랑스러운 응원"]
+
+    # Balanced split without punctuation: keeps all Korean words intact
+    lines2 = _wrap_lines(draw, "수박 한 입 먹고 함박웃음 짓는 우리 로빈이", font, max_w, max_lines=2)
+    assert len(lines2) == 2
+    assert " ".join(lines2) == "수박 한 입 먹고 함박웃음 짓는 우리 로빈이"
+    assert len(lines2[1]) > 2
+
+
