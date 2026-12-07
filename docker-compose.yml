@@ -34,8 +34,9 @@ services:
       ROBIN_S3_SECRET_KEY: minioadmin
       ROBIN_CORS_ORIGINS: ${ROBIN_CORS_ORIGINS:-http://localhost:6377}
       ROBIN_GEMINI_API_KEY: ${ROBIN_GEMINI_API_KEY:-}
-      ROBIN_GEMINI_VISION_MODEL: ${ROBIN_GEMINI_VISION_MODEL:-gemini-flash-latest}
-      ROBIN_GEMINI_IMAGE_MODEL: ${ROBIN_GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image}
+      ROBIN_GEMINI_VISION_MODEL: ${ROBIN_GEMINI_VISION_MODEL:-gemini-3.1-flash-lite}
+      ROBIN_GEMINI_SCRIPT_MODEL: ${ROBIN_GEMINI_SCRIPT_MODEL:-gemini-3.5-flash}
+      ROBIN_GEMINI_IMAGE_MODEL: ${ROBIN_GEMINI_IMAGE_MODEL:-gemini-3-pro-image}
     depends_on:
       postgres:
         condition: service_healthy

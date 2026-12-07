@@ -204,11 +204,14 @@ class GeminiFourCutGenerator:
         slots = [s + 1 for s in (real_slots or [])]
         if real_photos and slots:
             photo_guidance = (
-                f"\nCRITICAL GROUNDING RULE: The {len(real_photos)} attached real photo(s) of Robin (로빈) "
-                f"will be placed DIRECTLY into panel(s) {slots} in order.\n"
-                "1. Carefully observe Robin's ACTUAL age (infant/baby vs toddler), hairstyle, clothing, and setting in the attached photo(s).\n"
-                f"2. For panel(s) {slots}, write Korean captions that truthfully, warmly, and wittily describe what is ACTUALLY visible in each attached photo (never invent outdoor/fake scenery that contradicts the photo!).\n"
-                "3. For the remaining cartoon panels, write a coherent 4-cut story that naturally leads into / bridges the real photo(s), keeping Robin's EXACT SAME age, hairstyle, and outfit across EVERY panel.\n"
+                f"\nCRITICAL STORYTELLING RULE: The {len(real_photos)} attached real photo(s) of Robin (로빈) "
+                f"will be placed DIRECTLY into panel(s) {slots} as the real-life payoff/punchline.\n"
+                "1. Observe Robin's ACTUAL age (infant/baby vs toddler), hairstyle, clothing, and real situation in the attached photo(s).\n"
+                f"2. For real-photo panel(s) {slots}, write witty, heartwarming Korean captions that truthfully match what is visible in the photo.\n"
+                f"3. For the CARTOON panels (all panels NOT in {slots}), invent COMPLETELY NEW, funny/cute story moments (기-승-전) "
+                "with varied camera angles (e.g., exaggerated close-up, funny anticipation, playful setup) that build up to the real photo payoff! "
+                "NEVER describe a cartoon panel that merely repeats or traces the same scene/pose as the real photo.\n"
+                "4. Keep Robin's EXACT SAME age, hairstyle, and outfit across EVERY cartoon panel.\n"
             )
         else:
             photo_guidance = ""

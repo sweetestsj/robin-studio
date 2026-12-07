@@ -96,9 +96,10 @@ NO_TEXT_GUARDRAIL = (
 )
 
 REFERENCE_PHOTO_INSTRUCTION = (
-    "IMPORTANT CHARACTER REFERENCE: Use the attached real reference photo(s) of the child (로빈 / Robin) "
-    "to faithfully match their actual face, eyes, hairstyle, age, and likeness across all panels, "
-    "translated faithfully into the requested illustration style."
+    "IMPORTANT CHARACTER REFERENCE: Use the attached real photo(s) ONLY for the child's (로빈 / Robin) "
+    "actual face, age, hairstyle, and likeness. NEVER trace, copy, or recreate the exact pose, framing, "
+    "or background of the reference photo inside the cartoon panels — draw completely fresh, expressive, "
+    "varied-angle story scenes (wide shot, comedic close-up, dynamic action) in the requested illustration style."
 )
 
 
