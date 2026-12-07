@@ -81,60 +81,16 @@ class VaultSyncWorker:
         self._process_videos(video_files, report)
         return report
 
-    def _process_photos(self, photo_files: list[DriveFile], report: SyncReport) -> None:
-        candidates: list[PhotoCandidate] = []
-
-        for f in photo_files:
-            report.photos_scanned += 1
-            if self._repo.has_drive_file(f.id):
-                report.already_indexed_skipped += 1
-                self._drive.trash_file(f.id)
-                report.files_trashed += 1
-                continue
-
-            try:
-                raw_bytes = self._drive.download_photo(f.id)
-                phash = compute_phash(raw_bytes)
-                if self._repo.is_hash_ignored(phash):
-                    report.already_ignored_skipped += 1
-                    self._drive.trash_file(f.id)
-                    report.files_trashed += 1
-                    continue
-
-                taken_at = extract_taken_at(raw_bytes, fallback=f.created_time)
-                sharpness = compute_sharpness(raw_bytes)
-                # Downscale lightweight preview/final representation for vision analysis
-                encoded, width, height, content_type = downscale_image(
-                    raw_bytes,
-                    max_dim=self._max_image_dim,
-                    target_format=self._target_format,
-                )
-                vision = self._vision.analyze_image(encoded, mime_type=content_type)
-                embedding = self._vision.embed_asset(vision, filename=f.name)
-                candidates.append(
-                    PhotoCandidate(
-                        drive_file=f,
-                        raw_bytes=encoded,
-                        taken_at=taken_at,
-                        phash=phash,
-                        sharpness=sharpness,
-                        width=width,
-                        height=height,
-                        vision=vision,
-                        embedding=embedding,
-                    )
-                )
-            except Exception as exc:
-                logger.exception("Failed to prepare photo %s", f.id)
-                report.errors.append(f"photo:{f.id}:{exc}")
-
+    def _persist_candidates(self, candidates: list[PhotoCandidate], report: SyncReport) -> None:
+        if not candidates:
+            return
         clusters = cluster_bursts(
             candidates,
             max_time_delta_seconds=self._burst_window_seconds,
             max_phash_distance=self._max_phash_distance,
             min_embedding_similarity=self._min_embedding_similarity,
         )
-        report.clusters_formed = len(clusters)
+        report.clusters_formed += len(clusters)
 
         content_type = "image/webp" if self._target_format.upper() == "WEBP" else "image/jpeg"
         for cluster in clusters:
@@ -174,6 +130,70 @@ class VaultSyncWorker:
             except Exception as exc:
                 logger.exception("Failed to persist photo cluster")
                 report.errors.append(f"cluster:{cluster[0].drive_file.id}:{exc}")
+
+    def _process_photos(self, photo_files: list[DriveFile], report: SyncReport) -> None:
+        total = len(photo_files)
+        buffer: list[PhotoCandidate] = []
+
+        for f in photo_files:
+            report.photos_scanned += 1
+            if self._repo.has_drive_file(f.id):
+                report.already_indexed_skipped += 1
+                self._drive.trash_file(f.id)
+                report.files_trashed += 1
+                continue
+
+            try:
+                raw_bytes = self._drive.download_photo(f.id)
+                phash = compute_phash(raw_bytes)
+                if self._repo.is_hash_ignored(phash):
+                    report.already_ignored_skipped += 1
+                    self._drive.trash_file(f.id)
+                    report.files_trashed += 1
+                    continue
+
+                taken_at = extract_taken_at(raw_bytes, fallback=f.created_time)
+                sharpness = compute_sharpness(raw_bytes)
+                # Downscale lightweight preview/final representation for vision analysis
+                encoded, width, height, content_type = downscale_image(
+                    raw_bytes,
+                    max_dim=self._max_image_dim,
+                    target_format=self._target_format,
+                )
+                vision = self._vision.analyze_image(encoded, mime_type=content_type)
+                embedding = self._vision.embed_asset(vision, filename=f.name)
+                cand = PhotoCandidate(
+                    drive_file=f,
+                    raw_bytes=encoded,
+                    taken_at=taken_at,
+                    phash=phash,
+                    sharpness=sharpness,
+                    width=width,
+                    height=height,
+                    vision=vision,
+                    embedding=embedding,
+                )
+
+                # Flush completed burst window incrementally so progress is saved live & resumable
+                if buffer and abs((cand.taken_at - buffer[-1].taken_at).total_seconds()) > self._burst_window_seconds:
+                    self._persist_candidates(buffer, report)
+                    buffer = []
+
+                buffer.append(cand)
+                if report.photos_scanned % 10 == 0 or report.photos_scanned == total:
+                    logger.info(
+                        "Ingest progress [%d/%d]: stored=%d skipped=%d errors=%d",
+                        report.photos_scanned,
+                        total,
+                        report.winners_stored,
+                        report.already_indexed_skipped + report.already_ignored_skipped,
+                        len(report.errors),
+                    )
+            except Exception as exc:
+                logger.exception("Failed to prepare photo %s", f.id)
+                report.errors.append(f"photo:{f.id}:{exc}")
+
+        self._persist_candidates(buffer, report)
 
     def _resolve_video_thumbnail_link(self, video_file: DriveFile) -> str | None:
         if video_file.thumbnail_link:
