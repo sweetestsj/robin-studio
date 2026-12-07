@@ -151,8 +151,8 @@ class GeminiFourCutGenerator:
         self,
         api_key: str,
         *,
-        text_model: str = "gemini-2.5-flash",
-        image_model: str = "gemini-2.5-flash-image-preview",
+        text_model: str = "gemini-flash-latest",
+        image_model: str = "gemini-3.1-flash-image",
         timeout: float = 45.0,
     ) -> None:
         self._api_key = api_key

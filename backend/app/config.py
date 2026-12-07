@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     drive_inbox_folder_id: str = ""
     google_service_account_json: str = ""
     gemini_api_key: str = ""
-    gemini_vision_model: str = "gemini-2.5-flash"
-    gemini_image_model: str = "gemini-2.5-flash-image"
+    gemini_vision_model: str = "gemini-flash-latest"
+    gemini_image_model: str = "gemini-3.1-flash-image"
     gemini_embedding_model: str = "gemini-embedding-001"
     worker_max_image_dim: int = 1600
     worker_burst_window_seconds: int = 90

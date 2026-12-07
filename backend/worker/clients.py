@@ -204,7 +204,7 @@ class GeminiVisionEmbedder:
     def __init__(
         self,
         api_key: str,
-        vision_model: str = "gemini-2.5-flash",
+        vision_model: str = "gemini-flash-latest",
         embedding_model: str = "gemini-embedding-001",
         timeout: float = 30.0,
     ) -> None:
@@ -214,6 +214,8 @@ class GeminiVisionEmbedder:
         self._timeout = timeout
 
     def analyze_image(self, image_bytes: bytes, mime_type: str = "image/jpeg") -> VisionResult:
+        import time
+
         from app.gemini_http import gemini_base_url, gemini_headers
 
         url = f"{gemini_base_url(self._api_key)}/{self._vision_model}:generateContent"
@@ -230,9 +232,15 @@ class GeminiVisionEmbedder:
             ],
             "generationConfig": {"responseMimeType": "application/json"},
         }
-        resp = httpx.post(
-            url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
-        )
+        resp = None
+        for attempt in range(3):
+            resp = httpx.post(
+                url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
+            )
+            if getattr(resp, "status_code", 200) not in (429, 503) or attempt == 2:
+                break
+            time.sleep(1.5 * (attempt + 1))
+        assert resp is not None
         resp.raise_for_status()
         data = resp.json()
         text = data["candidates"][0]["content"]["parts"][0]["text"]

@@ -55,7 +55,7 @@ class GeminiCardCopyWriter:
         self,
         api_key: str,
         *,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-flash-latest",
         timeout: float = 30.0,
     ) -> None:
         self._api_key = api_key
