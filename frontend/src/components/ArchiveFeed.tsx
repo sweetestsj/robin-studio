@@ -1,21 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { getSession, listSessions } from "../api/studio";
+import { Lang, UI_STRINGS } from "../i18n";
 import { StudioSession, VERTICALS, VerticalId } from "../types/studio";
 
 interface ArchiveFeedProps {
+  lang: Lang;
   onOpenSession: (session: StudioSession) => void;
 }
 
 type FilterId = "all" | VerticalId;
 
-const FILTERS: { id: FilterId; label: string }[] = [
-  { id: "all", label: "전체" },
-  { id: "robin_4cut", label: "로빈네컷" },
-  { id: "card_news", label: "카드뉴스" },
-  { id: "cinematic", label: "시네마틱" },
-];
+const FILTER_IDS: readonly FilterId[] = ["all", "robin_4cut", "card_news", "cinematic"];
 
-export function ArchiveFeed({ onOpenSession }: ArchiveFeedProps) {
+export function ArchiveFeed({ lang, onOpenSession }: ArchiveFeedProps) {
+  const t = UI_STRINGS[lang];
   const [filter, setFilter] = useState<FilterId>("all");
   const [items, setItems] = useState<StudioSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -28,11 +26,11 @@ export function ArchiveFeed({ onOpenSession }: ArchiveFeedProps) {
       const data = await listSessions(filter === "all" ? undefined : filter);
       setItems(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "보관함을 불러오지 못했어요.");
+      setError(err instanceof Error ? err.message : t.archiveLoadErr);
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, t.archiveLoadErr]);
 
   useEffect(() => {
     void loadFeed();
@@ -48,11 +46,11 @@ export function ArchiveFeed({ onOpenSession }: ArchiveFeedProps) {
   }
 
   return (
-    <section className="workspace" aria-label="보관함">
+    <section className="workspace" aria-label={t.archiveTitle}>
       <header className="workspace-header archive-header">
         <div>
-          <h1>보관함</h1>
-          <p className="subtitle">우리 가족이 함께 만든 추억들을 모아봐요</p>
+          <h1>{t.archiveTitle}</h1>
+          <p className="subtitle">{t.archiveSubtitle}</p>
         </div>
         <button
           type="button"
@@ -60,21 +58,21 @@ export function ArchiveFeed({ onOpenSession }: ArchiveFeedProps) {
           onClick={() => void loadFeed()}
           disabled={loading}
         >
-          새로고침
+          {t.archiveRefresh}
         </button>
       </header>
 
-      <div className="chip-row" role="tablist" aria-label="보관함 필터">
-        {FILTERS.map((f) => (
+      <div className="chip-row" role="tablist" aria-label={t.archiveFilterAria}>
+        {FILTER_IDS.map((fid) => (
           <button
-            key={f.id}
+            key={fid}
             type="button"
             role="tab"
-            aria-selected={filter === f.id}
-            className={`chip ${filter === f.id ? "chip-active" : ""}`}
-            onClick={() => setFilter(f.id)}
+            aria-selected={filter === fid}
+            className={`chip ${filter === fid ? "chip-active" : ""}`}
+            onClick={() => setFilter(fid)}
           >
-            {f.label}
+            {fid === "all" ? t.archiveFilterAll : t.tabs[fid]}
           </button>
         ))}
       </div>
@@ -86,11 +84,11 @@ export function ArchiveFeed({ onOpenSession }: ArchiveFeedProps) {
       )}
 
       {loading ? (
-        <div className="card empty-card">보관함을 불러오는 중이에요...</div>
+        <div className="card empty-card">{t.archiveLoading}</div>
       ) : items.length === 0 ? (
         <div className="card empty-card">
-          <p>아직 저장된 작품이 없어요 🐣</p>
-          <p className="subtitle">로빈네컷, 카드뉴스, 시네마틱 탭에서 첫 추억을 만들어 보세요!</p>
+          <p>{t.archiveEmptyTitle}</p>
+          <p className="subtitle">{t.archiveEmptySub}</p>
         </div>
       ) : (
         <div className="archive-grid">
@@ -124,7 +122,7 @@ export function ArchiveFeed({ onOpenSession }: ArchiveFeedProps) {
                       {meta.emoji}
                     </span>
                   )}
-                  <span className="archive-badge">{meta.label}</span>
+                  <span className="archive-badge">{t.tabs[item.vertical]}</span>
                 </div>
                 <div className="archive-info">
                   <p className="archive-prompt">{item.prompt}</p>

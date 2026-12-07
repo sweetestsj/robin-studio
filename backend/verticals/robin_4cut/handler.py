@@ -141,6 +141,9 @@ class RobinFourCutHandler:
         from .character_sheet import DEFAULT_STYLE_ID, detect_style_from_text, get_style_preset
 
         raw_style = context.options.get("style") if context.options else None
+        language = str(context.options.get("language", "ko")) if context.options else "ko"
+        if language not in ("ko", "en"):
+            language = "ko"
         detected = detect_style_from_text(prompt)
         preset = get_style_preset(str(raw_style) if raw_style else (detected or DEFAULT_STYLE_ID))
 
@@ -164,11 +167,12 @@ class RobinFourCutHandler:
             "real_slots": default_slots or None,
         }
         sig = inspect.signature(self._generator.plan_script)
-        if "candidate_metadata" in sig.parameters or any(
-            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
-        ):
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        if "candidate_metadata" in sig.parameters or has_var_kw:
             plan_kwargs["candidate_metadata"] = candidate_meta or None
             plan_kwargs["max_real_photos"] = desired_real
+        if "language" in sig.parameters or has_var_kw:
+            plan_kwargs["language"] = language
 
         script = self._generator.plan_script(prompt, **plan_kwargs)
 
@@ -208,7 +212,8 @@ class RobinFourCutHandler:
 
         spec: dict[str, Any] = {
             "vertical": self.vertical_id,
-            "header_text": "로빈네컷",
+            "header_text": "ROBIN 4-CUT" if language == "en" else "로빈네컷",
+            "language": language,
             "date_label": script.date_label,
             "layout": "2x2",
             "style": preset.id,

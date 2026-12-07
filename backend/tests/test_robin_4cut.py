@@ -483,3 +483,13 @@ def test_shortlist_writer_picks_matching_candidate_and_custom_slot():
     assert out.spec["real_photo_slots"] == [1]
     assert len(out.spec["real_asset_ids"]) == 1
     assert out.spec["real_asset_ids"][0] in {20, 21}
+
+
+def test_english_language_option_sets_english_header_and_captions():
+    handler = RobinFourCutHandler()
+    ctx = VerticalContext(fonts_dir=FONTS_DIR, session_id="s-en", version=1, options={"language": "en"})
+    out = handler.generate_draft("Robin at the playground", ctx)
+    assert out.spec["header_text"] == "ROBIN 4-CUT"
+    assert out.spec["language"] == "en"
+    assert any("begins!" in c or "Happy Robin" in c for c in out.spec["captions"])
+

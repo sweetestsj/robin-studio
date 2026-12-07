@@ -1,0 +1,310 @@
+import type { FeedbackKind, RobinStyleId, TabId, VerticalId } from "./types/studio";
+
+export type Lang = "ko" | "en";
+
+const STORAGE_KEY = "robin-studio-lang";
+
+export function loadSavedLang(): Lang {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === "en" || raw === "ko") return raw;
+  } catch {
+    // Ignore storage errors (private browsing, SSR)
+  }
+  return "ko";
+}
+
+export function saveLang(lang: Lang): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, lang);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export interface VerticalCopy {
+  label: string;
+  description: string;
+  placeholder: string;
+  examplePrompts: string[];
+  quickFeedback: string[];
+}
+
+export interface UiStrings {
+  brand: string;
+  mainNavAria: string;
+  tabs: Record<TabId, string>;
+  verticals: Record<VerticalId, VerticalCopy>;
+  styles: Record<RobinStyleId, string>;
+  feedbackKinds: Record<FeedbackKind, string>;
+  styleLabel: string;
+  styleAria: string;
+  promptLabel: string;
+  examplePromptsAria: string;
+  generateIdle: string;
+  generateBusy: string;
+  versionHistoryAria: string;
+  draftReadySuffix: string;
+  appliedRequestPrefix: string;
+  saveBtn: string;
+  savingBtn: string;
+  shareBtn: string;
+  sharingBtn: string;
+  resetBtn: string;
+  feedbackLabel: string;
+  quickFeedbackAria: string;
+  feedbackPlaceholder: string;
+  feedbackSubmitIdle: string;
+  feedbackSubmitBusy: string;
+  noticeResetFeedback: string;
+  noticeResetDone: string;
+  noticeSaved: (filename: string) => string;
+  noticeShared: string;
+  noticeCopied: string;
+  noticeShareFallbackDownload: (filename: string) => string;
+  errGenerate: string;
+  errFeedback: string;
+  errReset: string;
+  errSave: string;
+  errShare: string;
+  archiveTitle: string;
+  archiveSubtitle: string;
+  archiveRefresh: string;
+  archiveFilterAria: string;
+  archiveFilterAll: string;
+  archiveLoading: string;
+  archiveEmptyTitle: string;
+  archiveEmptySub: string;
+  archiveLoadErr: string;
+}
+
+export const UI_STRINGS: Record<Lang, UiStrings> = {
+  ko: {
+    brand: "로빈스튜디오",
+    mainNavAria: "메인 메뉴",
+    tabs: {
+      robin_4cut: "로빈네컷",
+      card_news: "카드뉴스",
+      cinematic: "시네마틱",
+      archive: "보관함",
+    },
+    verticals: {
+      robin_4cut: {
+        label: "로빈네컷",
+        description: "귀여운 파스텔 4컷 만화로 로빈이의 하루를 기록해요",
+        placeholder: "예: 오늘 놀이터에서 미끄럼틀 타다가 모래놀이하고 아이스크림 먹은 날",
+        examplePrompts: [
+          "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",
+          "공원에서 비눗방울 쫓아다니며 신난 하루",
+        ],
+        quickFeedback: [
+          "1번 컷 문구 수정해줘",
+          "다른 사진으로 바꿔줘",
+          "1×4 세로로 바꿔줘",
+          "3번 컷 다시 그려줘",
+          "전체 다시 만들어줘",
+        ],
+      },
+      card_news: {
+        label: "카드뉴스",
+        description: "보관함 사진으로 감성적인 한 장 카드뉴스를 만들어요",
+        placeholder: "예: 할머니 댁에서 수박 먹으며 함박웃음 지은 여름날",
+        examplePrompts: [
+          "첫 두 발 자전거 성공한 기념 카드",
+          "벚꽃 아래서 환하게 웃는 로빈이",
+        ],
+        quickFeedback: [
+          "제목 문구 수정해줘",
+          "다른 사진으로 바꿔줘",
+          "일러스트 스타일로 토글해줘",
+        ],
+      },
+      cinematic: {
+        label: "시네마틱",
+        description: "테마에 맞는 사진 5~7장으로 10~15초 감성 릴스를 만들어요",
+        placeholder: "예: 로빈이의 첫 바닷가 여행 하이라이트, 잔잔하고 따뜻한 느낌",
+        examplePrompts: [
+          "봄 소풍 베스트 컷 모음, 밝고 경쾌하게",
+          "잠들기 전 포근한 하루 마무리 릴스",
+        ],
+        quickFeedback: [
+          "타이틀 문구 바꿔줘",
+          "배경음악 더 잔잔하게 바꿔줘",
+          "사진 몇 장 교체해줘",
+        ],
+      },
+    },
+    styles: {
+      pastel: "파스텔 동화",
+      instatoon: "인스타툰",
+      ghibli: "지브리 감성",
+      crayon: "크레파스 일기",
+      clay3d: "클레이 3D",
+      slamdunk: "슬램덩크풍",
+      hajime: "더파이팅풍",
+    },
+    feedbackKinds: {
+      text_edit: "문구 수정",
+      swap_photo: "사진 교체",
+      swap_music: "음악 교체",
+      toggle_stylize: "스타일 전환",
+      regen_panel: "컷 부분 재생성",
+      regen_all: "전체 재생성",
+      reset: "초기화",
+    },
+    styleLabel: "그림 스타일",
+    styleAria: "그림 스타일 선택",
+    promptLabel: "어떤 추억을 만들어 볼까요?",
+    examplePromptsAria: "예시 프롬프트",
+    generateIdle: "초안 만들기",
+    generateBusy: "초안 만드는 중...",
+    versionHistoryAria: "버전 히스토리",
+    draftReadySuffix: "초안이 준비되었어요",
+    appliedRequestPrefix: "반영된 요청:",
+    saveBtn: "저장",
+    savingBtn: "저장 중...",
+    shareBtn: "공유",
+    sharingBtn: "공유 중...",
+    resetBtn: "초기화",
+    feedbackLabel: "수정하고 싶은 부분을 알려주세요",
+    quickFeedbackAria: "빠른 수정 제안",
+    feedbackPlaceholder: "예: 2번 컷 문구를 '까르르 웃었어요'로 바꿔줘",
+    feedbackSubmitIdle: "수정",
+    feedbackSubmitBusy: "적용 중...",
+    noticeResetFeedback: "초기화했어요. 새로운 아이디어를 입력해 보세요!",
+    noticeResetDone: "초기화했어요. 처음부터 새로 만들 수 있어요.",
+    noticeSaved: (filename) => `다운로드 폴더에 "${filename}" 저장을 시작했어요!`,
+    noticeShared: "공유 시트를 열었어요.",
+    noticeCopied: "이미지를 클립보드에 복사했어요! 카카오톡·메신저에 바로 붙여넣기(⌘V) 할 수 있어요.",
+    noticeShareFallbackDownload: (filename) =>
+      `현재 브라우저에서 바로 공유가 지원되지 않아 다운로드 폴더에 "${filename}"로 저장했어요.`,
+    errGenerate: "초안 생성 중 오류가 발생했어요.",
+    errFeedback: "수정 요청 중 오류가 발생했어요.",
+    errReset: "초기화 중 오류가 발생했어요.",
+    errSave: "파일 저장 중 오류가 발생했어요.",
+    errShare: "공유 중 오류가 발생했어요.",
+    archiveTitle: "보관함",
+    archiveSubtitle: "우리 가족이 함께 만든 추억들을 모아봐요",
+    archiveRefresh: "새로고침",
+    archiveFilterAria: "보관함 필터",
+    archiveFilterAll: "전체",
+    archiveLoading: "보관함을 불러오는 중이에요...",
+    archiveEmptyTitle: "아직 저장된 작품이 없어요 🐣",
+    archiveEmptySub: "로빈네컷, 카드뉴스, 시네마틱 탭에서 첫 추억을 만들어 보세요!",
+    archiveLoadErr: "보관함을 불러오지 못했어요.",
+  },
+  en: {
+    brand: "Robin Studio",
+    mainNavAria: "Main navigation",
+    tabs: {
+      robin_4cut: "4-Cut",
+      card_news: "Card News",
+      cinematic: "Cinematic",
+      archive: "Archive",
+    },
+    verticals: {
+      robin_4cut: {
+        label: "Robin 4-Cut",
+        description: "Turn Robin's moments into a cozy 4-panel family comic",
+        placeholder: "e.g., Robin conquering the giant playground slide and eating ice cream",
+        examplePrompts: [
+          "Sleepy Robin waking up and laughing over strawberries",
+          "Robin chasing soap bubbles at the sunny park",
+        ],
+        quickFeedback: [
+          "Edit panel 1 caption",
+          "Swap with another photo",
+          "Switch to 1×4 vertical",
+          "Redraw panel 3",
+          "Regenerate all",
+        ],
+      },
+      card_news: {
+        label: "Card News",
+        description: "Create a heartwarming editorial photo card from your Vault",
+        placeholder: "e.g., Summer day eating watermelon with a giant smile",
+        examplePrompts: [
+          "Celebrating Robin's first bike ride",
+          "Robin smiling brightly under cherry blossoms",
+        ],
+        quickFeedback: [
+          "Edit title text",
+          "Swap photo",
+          "Toggle illustration style",
+        ],
+      },
+      cinematic: {
+        label: "Cinematic",
+        description: "Stitch 5–7 Vault photos into a 10–15s highlight reel with music",
+        placeholder: "e.g., Robin's first beach trip highlights, warm and cozy vibe",
+        examplePrompts: [
+          "Spring picnic best moments, upbeat and bright",
+          "Cozy bedtime wind-down highlight reel",
+        ],
+        quickFeedback: [
+          "Change title text",
+          "Use calmer background music",
+          "Swap a few photos",
+        ],
+      },
+    },
+    styles: {
+      pastel: "Pastel Storybook",
+      instatoon: "Instatoon",
+      ghibli: "Ghibli Vibe",
+      crayon: "Crayon Diary",
+      clay3d: "Clay 3D",
+      slamdunk: "Slam Dunk",
+      hajime: "Hajime no Ippo",
+    },
+    feedbackKinds: {
+      text_edit: "Text Edit",
+      swap_photo: "Photo Swap",
+      swap_music: "Music Swap",
+      toggle_stylize: "Style Switch",
+      regen_panel: "Panel Redraw",
+      regen_all: "Full Regen",
+      reset: "Reset",
+    },
+    styleLabel: "Art Style",
+    styleAria: "Choose art style",
+    promptLabel: "What memory should we create?",
+    examplePromptsAria: "Example prompts",
+    generateIdle: "Create Draft",
+    generateBusy: "Creating draft...",
+    versionHistoryAria: "Version history",
+    draftReadySuffix: "draft is ready",
+    appliedRequestPrefix: "Applied feedback:",
+    saveBtn: "Save",
+    savingBtn: "Saving...",
+    shareBtn: "Share",
+    sharingBtn: "Sharing...",
+    resetBtn: "Reset",
+    feedbackLabel: "Tell me what you'd like to tweak",
+    quickFeedbackAria: "Quick feedback suggestions",
+    feedbackPlaceholder: "e.g., Change panel 2 caption to 'Best day ever!'",
+    feedbackSubmitIdle: "Apply",
+    feedbackSubmitBusy: "Applying...",
+    noticeResetFeedback: "Reset complete. Enter a fresh idea!",
+    noticeResetDone: "Session reset. Ready to start fresh!",
+    noticeSaved: (filename) => `Downloading "${filename}" to your Downloads folder!`,
+    noticeShared: "Opened the share sheet.",
+    noticeCopied: "Image copied to clipboard! Paste (⌘V) directly into Messages, Slack, or KakaoTalk.",
+    noticeShareFallbackDownload: (filename) =>
+      `Direct file sharing isn't supported in this browser, so "${filename}" was saved to Downloads.`,
+    errGenerate: "Failed to generate draft.",
+    errFeedback: "Failed to apply feedback.",
+    errReset: "Failed to reset session.",
+    errSave: "Failed to save file.",
+    errShare: "Failed to share file.",
+    archiveTitle: "Archive",
+    archiveSubtitle: "All the family memories created together",
+    archiveRefresh: "Refresh",
+    archiveFilterAria: "Archive filter",
+    archiveFilterAll: "All",
+    archiveLoading: "Loading archive...",
+    archiveEmptyTitle: "No saved creations yet 🐣",
+    archiveEmptySub: "Create your first memory in 4-Cut, Card News, or Cinematic!",
+    archiveLoadErr: "Failed to load archive.",
+  },
+};
