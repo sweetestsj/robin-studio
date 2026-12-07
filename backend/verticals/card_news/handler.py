@@ -40,17 +40,48 @@ class CardNewsHandler:
         self._copywriter: CardCopyWriter = copywriter or FallbackCardCopyWriter()
         self._stylizer: PhotoStylizer = stylizer or SoftPastelStylizer()
 
+    def _select_shortlist(
+        self, prompt: str, *, limit: int = 5, exclude_ids: set[int] | None = None
+    ) -> list[tuple[VaultCandidate, bytes, bytes]]:
+        import io
+        from PIL import Image, ImageOps
+        from verticals.vault_query import rerank_candidates_hybrid
+
+        pool = self._vault.search(prompt, limit=max(limit * 5, 24), exclude_ids=exclude_ids)
+        if not pool and exclude_ids:
+            # Wrap around to the full Vault if every asset was already cycled
+            pool = self._vault.search(prompt, limit=max(limit * 5, 24))
+        ranked = rerank_candidates_hybrid(
+            pool,
+            prompt,
+            top_k=limit,
+            min_hours_apart=2.0,
+            jitter=0.08 if exclude_ids is None else 0.0,
+            exclude_unrelated_events=True,
+        )
+        shortlist: list[tuple[VaultCandidate, bytes, bytes]] = []
+        for cand in ranked[:limit]:
+            try:
+                raw = self._vault.load_image_bytes(cand)
+                with Image.open(io.BytesIO(raw)) as img:
+                    rgb = ImageOps.exif_transpose(img).convert("RGB")
+                    rgb.thumbnail((512, 512), Image.Resampling.LANCZOS)
+                    buf = io.BytesIO()
+                    rgb.save(buf, format="JPEG", quality=82)
+                    thumb = buf.getvalue()
+                shortlist.append((cand, raw, thumb))
+            except Exception:
+                continue
+        return shortlist
+
     def _select_candidate(
         self, prompt: str, *, exclude_ids: set[int] | None = None
     ) -> tuple[VaultCandidate | None, bytes]:
-        matches = self._vault.search(prompt, limit=1, exclude_ids=exclude_ids)
-        if not matches and exclude_ids:
-            # Wrap around to the full Vault if every asset was already cycled
-            matches = self._vault.search(prompt, limit=1)
-        if not matches:
+        shortlist = self._select_shortlist(prompt, limit=1, exclude_ids=exclude_ids)
+        if not shortlist:
             return None, make_fallback_photo_bytes()
-        cand = matches[0]
-        return cand, self._vault.load_image_bytes(cand)
+        cand, raw, _ = shortlist[0]
+        return cand, raw
 
     def _render(self, spec: dict[str, Any], context: VerticalContext) -> VerticalOutput:
         if spec.get("stylized"):
@@ -75,10 +106,48 @@ class CardNewsHandler:
         return VerticalOutput(spec=spec, media_bytes=png_bytes, media_type="image/png")
 
     def generate_draft(self, prompt: str, context: VerticalContext) -> VerticalOutput:
-        cand, raw_bytes = self._select_candidate(prompt)
-        copy_obj = self._copywriter.write_copy(prompt, tags=cand.tags if cand else None)
+        import inspect
+        from verticals.base import NoMatchingPhotoError
+
+        language = str(context.options.get("language", "ko")) if context.options else "ko"
+        if language not in ("ko", "en"):
+            language = "ko"
+
+        shortlist = self._select_shortlist(prompt, limit=5)
+        cand: VaultCandidate | None = shortlist[0][0] if shortlist else None
+        raw_bytes: bytes = shortlist[0][1] if shortlist else make_fallback_photo_bytes()
+
+        writer_kwargs: dict[str, Any] = {"tags": cand.tags if cand else None}
+        sig = inspect.signature(self._copywriter.write_copy)
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        if shortlist and ("candidate_photos" in sig.parameters or has_var_kw):
+            writer_kwargs["candidate_photos"] = [thumb for _, _, thumb in shortlist]
+            writer_kwargs["candidate_metadata"] = [
+                {
+                    "tags": c.tags[:5],
+                    "mood": c.mood,
+                    "taken_at": c.taken_at.strftime("%Y-%m-%d") if c.taken_at else None,
+                }
+                for c, _, _ in shortlist
+            ]
+        if "language" in sig.parameters or has_var_kw:
+            writer_kwargs["language"] = language
+
+        copy_obj = self._copywriter.write_copy(prompt, **writer_kwargs)
+
+        if copy_obj.selected_photo_index is not None:
+            if copy_obj.selected_photo_index < 0 or copy_obj.selected_photo_index >= len(shortlist):
+                msg = (
+                    "No matching Robin photo was found for this topic. Please try a different theme!"
+                    if language == "en"
+                    else "적절한 로빈이 사진이 없네요. 다른 주제를 시도해 보세요!"
+                )
+                raise NoMatchingPhotoError(msg)
+            cand, raw_bytes, _ = shortlist[copy_obj.selected_photo_index]
+
         spec: dict[str, Any] = {
             "vertical": self.vertical_id,
+            "language": language,
             "badge": copy_obj.badge,
             "headline": copy_obj.headline,
             "subtext": copy_obj.subtext,
