@@ -245,12 +245,18 @@ class GeminiVisionEmbedder:
         data = resp.json()
         text = data["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(text)
+        if isinstance(parsed, list):
+            parsed = parsed[0] if parsed and isinstance(parsed[0], dict) else {}
+        if not isinstance(parsed, dict):
+            parsed = {}
         raw_eyes = parsed.get("eyes_open_score")
+        raw_bbox = parsed.get("face_bbox")
+        raw_tags = parsed.get("tags") or []
         return VisionResult(
-            tags=[str(t) for t in parsed.get("tags", []) if str(t).strip()],
-            mood=parsed.get("mood"),
-            age_label=parsed.get("age_label"),
-            face_bbox=parsed.get("face_bbox"),
+            tags=[str(t) for t in raw_tags if str(t).strip()] if isinstance(raw_tags, list) else [],
+            mood=str(parsed["mood"]) if parsed.get("mood") else None,
+            age_label=str(parsed["age_label"]) if parsed.get("age_label") else None,
+            face_bbox=raw_bbox if isinstance(raw_bbox, dict) else None,
             eyes_open_score=float(raw_eyes) if raw_eyes is not None else 1.0,
         )
 
