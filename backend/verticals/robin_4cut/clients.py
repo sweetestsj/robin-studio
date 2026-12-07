@@ -224,7 +224,11 @@ class GeminiFourCutGenerator:
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
     ) -> bytes:
-        full_prompt = build_2x2_grid_prompt(panel_prompts, prop_descriptions=prop_descriptions)
+        full_prompt = build_2x2_grid_prompt(
+            panel_prompts,
+            prop_descriptions=prop_descriptions,
+            has_reference_photos=bool(prop_refs),
+        )
         return self._call_image_model(full_prompt, prop_refs)
 
     def generate_single_panel(
@@ -234,5 +238,9 @@ class GeminiFourCutGenerator:
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
     ) -> bytes:
-        full_prompt = build_single_panel_prompt(panel_prompt, prop_descriptions=prop_descriptions)
+        full_prompt = build_single_panel_prompt(
+            panel_prompt,
+            prop_descriptions=prop_descriptions,
+            has_reference_photos=bool(prop_refs),
+        )
         return self._call_image_model(full_prompt, prop_refs)
