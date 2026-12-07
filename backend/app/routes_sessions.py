@@ -16,6 +16,7 @@ from verticals.base import DEFAULT_MEDIA_TYPES, MediaType, VerticalContext, Vert
 class CreateSessionRequest(BaseModel):
     vertical: VerticalId
     prompt: str = Field(..., min_length=1, max_length=2000)
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
 class FeedbackRequest(BaseModel):
@@ -112,7 +113,12 @@ def build_sessions_router(
 
         handler = registry.get(payload.vertical)
         session = repo.create_session(payload.vertical, prompt)
-        ctx = VerticalContext(fonts_dir=fonts_dir, session_id=session.id, version=1)
+        ctx = VerticalContext(
+            fonts_dir=fonts_dir,
+            session_id=session.id,
+            version=1,
+            options=payload.options,
+        )
         output = handler.generate_draft(prompt, ctx)
         s3_key = _store_media(
             session.id, payload.vertical, 1, output.media_bytes, output.media_type

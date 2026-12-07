@@ -32,6 +32,7 @@ class FourCutGenerator(Protocol):
         *,
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
+        style_id: str = "pastel",
     ) -> bytes: ...
 
     def generate_single_panel(
@@ -40,6 +41,7 @@ class FourCutGenerator(Protocol):
         *,
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
+        style_id: str = "pastel",
     ) -> bytes: ...
 
 
@@ -115,9 +117,12 @@ class FallbackPastelGenerator:
         *,
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
+        style_id: str = "pastel",
     ) -> bytes:
-        # Validate prompt builder works with locked character sheet
-        _ = build_2x2_grid_prompt(panel_prompts, prop_descriptions=prop_descriptions)
+        # Validate prompt builder works with locked character sheet & style
+        _ = build_2x2_grid_prompt(
+            panel_prompts, prop_descriptions=prop_descriptions, style_id=style_id
+        )
         tile = 480
         grid = Image.new("RGB", (tile * 2, tile * 2), (255, 255, 255))
         positions = [(0, 0), (tile, 0), (0, tile), (tile, tile)]
@@ -133,8 +138,11 @@ class FallbackPastelGenerator:
         *,
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
+        style_id: str = "pastel",
     ) -> bytes:
-        _ = build_single_panel_prompt(panel_prompt, prop_descriptions=prop_descriptions)
+        _ = build_single_panel_prompt(
+            panel_prompt, prop_descriptions=prop_descriptions, style_id=style_id
+        )
         seed = sum(ord(ch) for ch in panel_prompt) % 4
         panel = self._draw_panel(480, seed, seed_offset=1)
         buf = io.BytesIO()
@@ -223,11 +231,13 @@ class GeminiFourCutGenerator:
         *,
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
+        style_id: str = "pastel",
     ) -> bytes:
         full_prompt = build_2x2_grid_prompt(
             panel_prompts,
             prop_descriptions=prop_descriptions,
             has_reference_photos=bool(prop_refs),
+            style_id=style_id,
         )
         return self._call_image_model(full_prompt, prop_refs)
 
@@ -237,10 +247,12 @@ class GeminiFourCutGenerator:
         *,
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
+        style_id: str = "pastel",
     ) -> bytes:
         full_prompt = build_single_panel_prompt(
             panel_prompt,
             prop_descriptions=prop_descriptions,
             has_reference_photos=bool(prop_refs),
+            style_id=style_id,
         )
         return self._call_image_model(full_prompt, prop_refs)

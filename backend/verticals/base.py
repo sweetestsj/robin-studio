@@ -24,6 +24,7 @@ class VerticalContext:
     fonts_dir: str = "assets/fonts"
     session_id: str = ""
     version: int = 1
+    options: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
