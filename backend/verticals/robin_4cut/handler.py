@@ -51,7 +51,7 @@ def _face_aware_panel(
         return ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS, centering=centering)
 
 
-def _requested_real_photo_count(text: str, default_count: int = 2) -> int:
+def _requested_real_photo_count(text: str, default_count: int = 1) -> int:
     m = _PHOTO_COUNT_RE.search(text)
     if m:
         return max(1, min(3, int(m.group(1))))
@@ -68,7 +68,7 @@ class RobinFourCutHandler:
         self,
         generator: FourCutGenerator | None = None,
         vault=None,
-        default_real_photos: int = 2,
+        default_real_photos: int = 1,
     ) -> None:
         self._generator: FourCutGenerator = generator or FallbackPastelGenerator()
         self._vault = vault
