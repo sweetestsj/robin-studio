@@ -4,10 +4,11 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
-  const proxyTarget = env.VITE_PROXY_TARGET || "http://localhost:8000";
+  const proxyTarget = env.VITE_PROXY_TARGET || "http://localhost:6378";
 
   return {
     server: {
+      port: 6377,
       proxy: {
         "/api": {
           target: proxyTarget,

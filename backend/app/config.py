@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     s3_secret_key: str = "minioadmin"
     s3_bucket: str = "robin-vault"
     fonts_dir: str = "assets/fonts"
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:6377"
 
     # M1 Vault Worker settings
     drive_inbox_folder_id: str = ""
