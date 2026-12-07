@@ -16,15 +16,22 @@ from .character_sheet import build_2x2_grid_prompt, build_single_panel_prompt
 
 @dataclass(frozen=True)
 class FourCutScript:
-    """4-panel Korean captions and English text-free visual prompts."""
+    """4-panel Korean captions, English text-free visual prompts, and observed character continuity."""
 
     date_label: str
     captions: list[str]
     panel_prompts: list[str]
+    character_continuity: str = ""
 
 
 class FourCutGenerator(Protocol):
-    def plan_script(self, prompt: str) -> FourCutScript: ...
+    def plan_script(
+        self,
+        prompt: str,
+        *,
+        real_photos: list[bytes] | None = None,
+        real_slots: list[int] | None = None,
+    ) -> FourCutScript: ...
 
     def generate_grid_2x2(
         self,
@@ -33,6 +40,7 @@ class FourCutGenerator(Protocol):
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
         style_id: str = "pastel",
+        character_continuity: str | None = None,
     ) -> bytes: ...
 
     def generate_single_panel(
@@ -42,6 +50,7 @@ class FourCutGenerator(Protocol):
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
         style_id: str = "pastel",
+        character_continuity: str | None = None,
     ) -> bytes: ...
 
 
@@ -55,7 +64,13 @@ class FallbackPastelGenerator:
         ((241, 236, 255), (213, 198, 255), (255, 210, 220)),
     )
 
-    def plan_script(self, prompt: str) -> FourCutScript:
+    def plan_script(
+        self,
+        prompt: str,
+        *,
+        real_photos: list[bytes] | None = None,
+        real_slots: list[int] | None = None,
+    ) -> FourCutScript:
         today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
         clean = prompt.strip() or "로빈이의 즐거운 하루"
         short = clean[:18]
@@ -118,10 +133,14 @@ class FallbackPastelGenerator:
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
         style_id: str = "pastel",
+        character_continuity: str | None = None,
     ) -> bytes:
         # Validate prompt builder works with locked character sheet & style
         _ = build_2x2_grid_prompt(
-            panel_prompts, prop_descriptions=prop_descriptions, style_id=style_id
+            panel_prompts,
+            prop_descriptions=prop_descriptions,
+            style_id=style_id,
+            character_continuity=character_continuity,
         )
         tile = 480
         grid = Image.new("RGB", (tile * 2, tile * 2), (255, 255, 255))
@@ -139,9 +158,13 @@ class FallbackPastelGenerator:
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
         style_id: str = "pastel",
+        character_continuity: str | None = None,
     ) -> bytes:
         _ = build_single_panel_prompt(
-            panel_prompt, prop_descriptions=prop_descriptions, style_id=style_id
+            panel_prompt,
+            prop_descriptions=prop_descriptions,
+            style_id=style_id,
+            character_continuity=character_continuity,
         )
         seed = sum(ord(ch) for ch in panel_prompt) % 4
         panel = self._draw_panel(480, seed, seed_offset=1)
@@ -151,7 +174,7 @@ class FallbackPastelGenerator:
 
 
 class GeminiFourCutGenerator:
-    """Gemini API client for 4-cut Korean script planning + text-free 2x2 image generation."""
+    """Gemini API client for photo-grounded 4-cut Korean script planning + text-free 2x2 art."""
 
     BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
@@ -159,7 +182,7 @@ class GeminiFourCutGenerator:
         self,
         api_key: str,
         *,
-        text_model: str = "gemini-flash-latest",
+        text_model: str = "gemini-3.5-flash",
         image_model: str = "gemini-3.1-flash-image",
         timeout: float = 45.0,
     ) -> None:
@@ -168,20 +191,52 @@ class GeminiFourCutGenerator:
         self._image_model = image_model
         self._timeout = timeout
 
-    def plan_script(self, prompt: str) -> FourCutScript:
+    def plan_script(
+        self,
+        prompt: str,
+        *,
+        real_photos: list[bytes] | None = None,
+        real_slots: list[int] | None = None,
+    ) -> FourCutScript:
         from app.gemini_http import gemini_base_url, gemini_headers
 
         today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
+        slots = [s + 1 for s in (real_slots or [])]
+        if real_photos and slots:
+            photo_guidance = (
+                f"\nCRITICAL GROUNDING RULE: The {len(real_photos)} attached real photo(s) of Robin (로빈) "
+                f"will be placed DIRECTLY into panel(s) {slots} in order.\n"
+                "1. Carefully observe Robin's ACTUAL age (infant/baby vs toddler), hairstyle, clothing, and setting in the attached photo(s).\n"
+                f"2. For panel(s) {slots}, write Korean captions that truthfully, warmly, and wittily describe what is ACTUALLY visible in each attached photo (never invent outdoor/fake scenery that contradicts the photo!).\n"
+                "3. For the remaining cartoon panels, write a coherent 4-cut story that naturally leads into / bridges the real photo(s), keeping Robin's EXACT SAME age, hairstyle, and outfit across EVERY panel.\n"
+            )
+        else:
+            photo_guidance = ""
+
         instruction = (
-            "You are planning a warm, cute Korean 4-cut family comic about a toddler named 로빈 (Robin). "
+            "You are planning a warm, cute, cohesive Korean 4-cut family comic (기승전결) about a child named 로빈 (Robin). "
+            f"{photo_guidance}"
             "Return ONLY valid JSON with:\n"
-            '- "captions": array of 4 short, heartwarming Korean handwritten captions (<= 22 chars each)\n'
-            '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles)\n'
-            f"User story: {prompt}"
+            '- "character_continuity": concise English description of Robin\'s exact age, hairstyle, and single consistent outfit to keep identical across all panels\n'
+            '- "captions": array of 4 short, heartwarming Korean handwritten captions (<= 18 chars each, natural spoken Korean)\n'
+            '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles, consistent outfit & age)\n'
+            f"User request: {prompt}"
         )
+
+        parts: list[dict] = [{"text": instruction}]
+        for photo_bytes in (real_photos or [])[:3]:
+            parts.append(
+                {
+                    "inlineData": {
+                        "mimeType": "image/jpeg",
+                        "data": base64.b64encode(photo_bytes).decode("ascii"),
+                    }
+                }
+            )
+
         url = f"{gemini_base_url(self._api_key)}/{self._text_model}:generateContent"
         payload = {
-            "contents": [{"role": "user", "parts": [{"text": instruction}]}],
+            "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {"responseMimeType": "application/json"},
         }
         resp = httpx.post(
@@ -189,13 +244,21 @@ class GeminiFourCutGenerator:
         )
         resp.raise_for_status()
         parsed = json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+        if isinstance(parsed, list):
+            parsed = parsed[0] if parsed and isinstance(parsed[0], dict) else {}
         captions = [str(c).strip() for c in parsed.get("captions", [])][:4]
         panel_prompts = [str(p).strip() for p in parsed.get("panel_prompts", [])][:4]
+        continuity = str(parsed.get("character_continuity", "")).strip()
         while len(captions) < 4:
             captions.append("행복한 로빈이")
         while len(panel_prompts) < 4:
             panel_prompts.append(f"Robin smiling warmly during {prompt}")
-        return FourCutScript(date_label=today, captions=captions, panel_prompts=panel_prompts)
+        return FourCutScript(
+            date_label=today,
+            captions=captions,
+            panel_prompts=panel_prompts,
+            character_continuity=continuity,
+        )
 
     def _call_image_model(self, prompt_text: str, prop_refs: list[bytes] | None) -> bytes:
         from app.gemini_http import gemini_base_url, gemini_headers
@@ -232,12 +295,14 @@ class GeminiFourCutGenerator:
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
         style_id: str = "pastel",
+        character_continuity: str | None = None,
     ) -> bytes:
         full_prompt = build_2x2_grid_prompt(
             panel_prompts,
             prop_descriptions=prop_descriptions,
             has_reference_photos=bool(prop_refs),
             style_id=style_id,
+            character_continuity=character_continuity,
         )
         return self._call_image_model(full_prompt, prop_refs)
 
@@ -248,11 +313,13 @@ class GeminiFourCutGenerator:
         prop_descriptions: list[str] | None = None,
         prop_refs: list[bytes] | None = None,
         style_id: str = "pastel",
+        character_continuity: str | None = None,
     ) -> bytes:
         full_prompt = build_single_panel_prompt(
             panel_prompt,
             prop_descriptions=prop_descriptions,
             has_reference_photos=bool(prop_refs),
             style_id=style_id,
+            character_continuity=character_continuity,
         )
         return self._call_image_model(full_prompt, prop_refs)

@@ -84,9 +84,12 @@ class RobinFourCutHandler:
         if self._vault is None:
             return []
         try:
-            matches = self._vault.search(prompt, limit=limit, exclude_ids=exclude_ids)
-            if not matches and exclude_ids:
-                matches = self._vault.search(prompt, limit=limit)
+            from verticals.vault_query import select_diverse_candidates
+
+            pool = self._vault.search(prompt, limit=max(limit * 4, 12), exclude_ids=exclude_ids)
+            if not pool and exclude_ids:
+                pool = self._vault.search(prompt, limit=max(limit * 4, 12))
+            matches = select_diverse_candidates(pool, limit, min_hours_apart=2.0)
         except Exception:
             return []
 
@@ -133,24 +136,32 @@ class RobinFourCutHandler:
         detected = detect_style_from_text(prompt)
         preset = get_style_preset(str(raw_style) if raw_style else (detected or DEFAULT_STYLE_ID))
 
-        script = self._generator.plan_script(prompt)
+        # 1. Pick diverse real Robin photos FIRST so story, age, outfit, and captions align!
         desired_real = _requested_real_photo_count(prompt, default_count=self._default_real_photos)
         vault_photos = self._fetch_vault_photos(prompt, limit=desired_real)
+        real_count = min(len(vault_photos), desired_real, 3)
+        real_slots = list(_REAL_PHOTO_SLOTS.get(real_count, ()))
+        real_jpegs = [p["ref_jpeg"] for p in vault_photos[:real_count]]
+        ref_tags = list(dict.fromkeys(t for p in vault_photos[:real_count] for t in p["tags"]))[:6]
 
-        ref_jpegs = [p["ref_jpeg"] for p in vault_photos[:2]]
-        ref_tags = list(dict.fromkeys(t for p in vault_photos for t in p["tags"]))[:6]
+        # 2. Plan 4-cut script WITH the actual real photos attached so captions & scenes match 100%
+        script = self._generator.plan_script(
+            prompt,
+            real_photos=real_jpegs or None,
+            real_slots=real_slots or None,
+        )
 
+        # 3. Generate matching cartoon panels locked to observed character age & outfit
         grid_bytes = self._generator.generate_grid_2x2(
             script.panel_prompts,
             prop_descriptions=ref_tags or None,
-            prop_refs=ref_jpegs or None,
+            prop_refs=real_jpegs[:2] or None,
             style_id=preset.id,
+            character_continuity=script.character_continuity or None,
         )
         panels = split_2x2_grid(grid_bytes)
 
-        # Mix 1..3 real Robin photos from the Vault into balanced slots of the 4-cut story
-        real_count = min(len(vault_photos), desired_real, 3)
-        real_slots = list(_REAL_PHOTO_SLOTS.get(real_count, ()))
+        # 4. Place the exact real Robin photos into their grounded slots
         real_asset_ids: list[int] = []
         for slot_idx, photo in zip(real_slots, vault_photos[:real_count]):
             panels[slot_idx] = _face_aware_panel(
@@ -166,6 +177,7 @@ class RobinFourCutHandler:
             "layout": "2x2",
             "style": preset.id,
             "style_label": preset.label_ko,
+            "character_continuity": script.character_continuity,
             "captions": list(script.captions),
             "panel_prompts": list(script.panel_prompts),
             "panels_b64": [_encode_panel(p) for p in panels],

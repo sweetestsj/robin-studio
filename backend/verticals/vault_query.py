@@ -57,6 +57,45 @@ def make_fallback_photo_bytes(
     return buf.getvalue()
 
 
+def select_diverse_candidates(
+    candidates: list[VaultCandidate],
+    count: int,
+    *,
+    min_hours_apart: float = 2.0,
+) -> list[VaultCandidate]:
+    """Pick up to `count` top-ranked candidates from distinct moments (>= min_hours_apart).
+
+    Prevents selecting two near-identical photos from the same event/burst.
+    Backfills from remaining candidates if fewer than `count` satisfy the strict gap.
+    """
+    if count <= 0 or not candidates:
+        return []
+    min_seconds = min_hours_apart * 3600.0
+    chosen: list[VaultCandidate] = []
+    chosen_ids: set[int] = set()
+
+    for cand in candidates:
+        if len(chosen) >= count:
+            break
+        if cand.taken_at is not None and any(
+            c.taken_at is not None
+            and abs((cand.taken_at - c.taken_at).total_seconds()) < min_seconds
+            for c in chosen
+        ):
+            continue
+        chosen.append(cand)
+        chosen_ids.add(cand.asset_id)
+
+    if len(chosen) < count:
+        for cand in candidates:
+            if len(chosen) >= count:
+                break
+            if cand.asset_id not in chosen_ids:
+                chosen.append(cand)
+                chosen_ids.add(cand.asset_id)
+    return chosen
+
+
 class InMemoryVaultQuery:
     """Hermetic in-memory Vault query for unit/integration tests and zero-DB dev."""
 
