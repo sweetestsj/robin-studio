@@ -220,12 +220,12 @@ def test_end_to_end_api_renders_real_robin_4cut_png():
         assert img.size == (640, 1920)
 
 
-def test_handler_attaches_vault_reference_photos():
+def test_handler_mixes_1_to_3_real_robin_photos_and_swaps_at_zero_cost():
     from verticals.vault_query import InMemoryVaultQuery, VaultCandidate, make_fallback_photo_bytes
 
     captured_refs: list[bytes] = []
 
-    class RefSpyGenerator(FallbackPastelGenerator):
+    class RefSpyGenerator(CountingGenerator):
         def generate_grid_2x2(self, panel_prompts, *, prop_descriptions=None, prop_refs=None):
             if prop_refs:
                 captured_refs.extend(prop_refs)
@@ -236,20 +236,39 @@ def test_handler_attaches_vault_reference_photos():
     vault = InMemoryVaultQuery(
         [
             VaultCandidate(
-                asset_id=7,
-                drive_file_id="gp_7",
-                s3_key="vault/photos/2026/05/gp_7.jpg",
+                asset_id=i,
+                drive_file_id=f"gp_{i}",
+                s3_key=f"vault/photos/2026/05/gp_{i}.jpg",
                 source_type="photo",
                 tags=["로빈", "딸기", "웃음"],
-                image_bytes=make_fallback_photo_bytes(size=(1200, 900)),
+                face_bbox={"x": 0.3, "y": 0.2, "w": 0.4, "h": 0.4},
+                image_bytes=make_fallback_photo_bytes(
+                    size=(1200, 900), accent=((i * 50) % 255, 160, 200)
+                ),
             )
+            for i in range(1, 5)
         ]
     )
-    handler = RobinFourCutHandler(generator=RefSpyGenerator(), vault=vault)
+    gen = RefSpyGenerator()
+    handler = RobinFourCutHandler(generator=gen, vault=vault, default_real_photos=2)
     ctx = VerticalContext(fonts_dir=str(FONTS_DIR), session_id="s_ref", version=1)
-    out = handler.generate_draft("딸기 먹으며 웃는 로빈이", ctx)
 
-    assert out.spec["ref_asset_ids"] == [7]
-    assert len(captured_refs) == 1
-    assert len(captured_refs[0]) > 500
+    # Default mixes 2 real Robin photos (slots 1 & 3) + 2 cartoon panels (slots 0 & 2)
+    out = handler.generate_draft("딸기 먹으며 웃는 로빈이", ctx)
+    assert out.spec["real_photo_slots"] == [1, 3]
+    assert len(out.spec["real_asset_ids"]) == 2
+    assert 1 <= len(out.spec["real_asset_ids"]) <= 3
+    assert len(captured_refs) == 2
+
+    # swap_photo replaces the real photo slots at $0 (no extra image-gen calls)
+    d_swap = classify_feedback("다른 사진으로 바꿔줘")
+    out2 = handler.apply_feedback("딸기 먹으며 웃는 로빈이", out.spec, "다른 사진으로 바꿔줘", d_swap, ctx)
+    assert gen.grid_calls == 1 and gen.panel_calls == 0
+    assert set(out2.spec["real_asset_ids"]).isdisjoint(set(out.spec["real_asset_ids"]))
+
+    # Explicit "사진 3장" mixes 3 real photos + 1 cartoon panel (max 3)
+    out3 = handler.generate_draft("딸기 먹으며 웃는 로빈이 사진 3장", ctx)
+    assert out3.spec["real_photo_slots"] == [0, 1, 3]
+    assert len(out3.spec["real_asset_ids"]) == 3
+
 

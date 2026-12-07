@@ -1,18 +1,27 @@
-"""Pluggable VerticalHandler for Vertical 1 — 로빈네컷."""
+"""Pluggable VerticalHandler for Vertical 1 — 로빈네컷 (Hybrid real Robin photos + pastel cartoon)."""
 from __future__ import annotations
 
 import base64
 import copy
 import io
+import re
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.feedback_router import FeedbackDecision
 from verticals.base import MediaType, VerticalContext, VerticalId, VerticalOutput
 
 from .clients import FallbackPastelGenerator, FourCutGenerator
 from .compositor import LayoutMode, composite_robin_4cut, split_2x2_grid
+
+# Balanced visual slot placement for 1..3 real Robin photos inside the 4-cut story
+_REAL_PHOTO_SLOTS: dict[int, tuple[int, ...]] = {
+    1: (3,),          # Panel 4: heartwarming real-photo finale
+    2: (1, 3),        # Panels 2 & 4: alternating cartoon -> real -> cartoon -> real
+    3: (0, 1, 3),     # Panels 1, 2, 4: 3 real photos + 1 cartoon story bridge
+}
+_PHOTO_COUNT_RE = re.compile(r"사진\s*([1-3])\s*장")
 
 
 def _encode_panel(img: Image.Image) -> str:
@@ -26,8 +35,31 @@ def _decode_panel(b64: str) -> Image.Image:
         return img.convert("RGB").copy()
 
 
+def _face_aware_panel(
+    raw_bytes: bytes,
+    face_bbox: dict[str, float] | None = None,
+    size: tuple[int, int] = (540, 540),
+) -> Image.Image:
+    """Crop a real Vault photo to a square panel centered on Robin's face when available."""
+    centering = (0.5, 0.42)
+    if face_bbox:
+        cx = float(face_bbox.get("x", 0.5)) + float(face_bbox.get("w", 0.0)) / 2.0
+        cy = float(face_bbox.get("y", 0.4)) + float(face_bbox.get("h", 0.0)) / 2.0
+        centering = (min(max(cx, 0.15), 0.85), min(max(cy, 0.15), 0.85))
+    with Image.open(io.BytesIO(raw_bytes)) as img:
+        rgb = ImageOps.exif_transpose(img).convert("RGB")
+        return ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS, centering=centering)
+
+
+def _requested_real_photo_count(text: str, default_count: int = 2) -> int:
+    m = _PHOTO_COUNT_RE.search(text)
+    if m:
+        return max(1, min(3, int(m.group(1))))
+    return max(1, min(3, default_count))
+
+
 class RobinFourCutHandler:
-    """Implements Vertical 1 (`로빈네컷`) with $0 text/layout re-compositing and single-panel regen."""
+    """Implements Vertical 1 (`로빈네컷`) mixing 1–3 real Robin photos with pastel cartoon panels."""
 
     vertical_id: VerticalId = "robin_4cut"
     media_type: MediaType = "image/png"
@@ -36,36 +68,50 @@ class RobinFourCutHandler:
         self,
         generator: FourCutGenerator | None = None,
         vault=None,
+        default_real_photos: int = 2,
     ) -> None:
         self._generator: FourCutGenerator = generator or FallbackPastelGenerator()
         self._vault = vault
+        self._default_real_photos = max(1, min(3, default_real_photos))
 
-    def _fetch_reference_photos(
-        self, prompt: str, *, max_refs: int = 2
-    ) -> tuple[list[bytes], list[int], list[str]]:
+    def _fetch_vault_photos(
+        self,
+        prompt: str,
+        *,
+        limit: int = 3,
+        exclude_ids: set[int] | None = None,
+    ) -> list[dict[str, Any]]:
         if self._vault is None:
-            return [], [], []
+            return []
         try:
-            matches = self._vault.search(prompt, limit=max_refs)
+            matches = self._vault.search(prompt, limit=limit, exclude_ids=exclude_ids)
+            if not matches and exclude_ids:
+                matches = self._vault.search(prompt, limit=limit)
         except Exception:
-            return [], [], []
-        refs: list[bytes] = []
-        ids: list[int] = []
-        tags: list[str] = []
-        for cand in matches[:max_refs]:
+            return []
+
+        photos: list[dict[str, Any]] = []
+        for cand in matches[:limit]:
             try:
                 raw = self._vault.load_image_bytes(cand)
                 with Image.open(io.BytesIO(raw)) as img:
-                    rgb = img.convert("RGB")
+                    rgb = ImageOps.exif_transpose(img).convert("RGB")
                     rgb.thumbnail((768, 768), Image.Resampling.LANCZOS)
                     buf = io.BytesIO()
                     rgb.save(buf, format="JPEG", quality=85)
-                    refs.append(buf.getvalue())
-                ids.append(cand.asset_id)
-                tags.extend(cand.tags[:3])
+                    ref_jpeg = buf.getvalue()
+                photos.append(
+                    {
+                        "asset_id": cand.asset_id,
+                        "raw_bytes": raw,
+                        "ref_jpeg": ref_jpeg,
+                        "face_bbox": cand.face_bbox,
+                        "tags": list(cand.tags[:3]),
+                    }
+                )
             except Exception:
                 continue
-        return refs, ids, list(dict.fromkeys(tags))[:6]
+        return photos
 
     def _render(self, spec: dict[str, Any], context: VerticalContext) -> VerticalOutput:
         panels = [_decode_panel(b) for b in spec["panels_b64"]]
@@ -82,13 +128,30 @@ class RobinFourCutHandler:
 
     def generate_draft(self, prompt: str, context: VerticalContext) -> VerticalOutput:
         script = self._generator.plan_script(prompt)
-        ref_bytes, ref_ids, ref_tags = self._fetch_reference_photos(prompt)
+        desired_real = _requested_real_photo_count(prompt, default_count=self._default_real_photos)
+        vault_photos = self._fetch_vault_photos(prompt, limit=desired_real)
+
+        ref_jpegs = [p["ref_jpeg"] for p in vault_photos[:2]]
+        ref_tags = list(dict.fromkeys(t for p in vault_photos for t in p["tags"]))[:6]
+
         grid_bytes = self._generator.generate_grid_2x2(
             script.panel_prompts,
             prop_descriptions=ref_tags or None,
-            prop_refs=ref_bytes or None,
+            prop_refs=ref_jpegs or None,
         )
         panels = split_2x2_grid(grid_bytes)
+
+        # Mix 1..3 real Robin photos from the Vault into balanced slots of the 4-cut story
+        real_count = min(len(vault_photos), desired_real, 3)
+        real_slots = list(_REAL_PHOTO_SLOTS.get(real_count, ()))
+        real_asset_ids: list[int] = []
+        for slot_idx, photo in zip(real_slots, vault_photos[:real_count]):
+            panels[slot_idx] = _face_aware_panel(
+                photo["raw_bytes"],
+                face_bbox=photo["face_bbox"],
+            )
+            real_asset_ids.append(int(photo["asset_id"]))
+
         spec: dict[str, Any] = {
             "vertical": self.vertical_id,
             "header_text": "로빈네컷",
@@ -97,7 +160,10 @@ class RobinFourCutHandler:
             "captions": list(script.captions),
             "panel_prompts": list(script.panel_prompts),
             "panels_b64": [_encode_panel(p) for p in panels],
-            "ref_asset_ids": ref_ids,
+            "ref_asset_ids": [int(p["asset_id"]) for p in vault_photos[:2]],
+            "real_photo_slots": real_slots,
+            "real_asset_ids": real_asset_ids,
+            "seen_asset_ids": list(real_asset_ids),
             "regen_count": 0,
         }
         return self._render(spec, context)
@@ -135,32 +201,67 @@ class RobinFourCutHandler:
                 spec["layout"] = decision.layout
             return self._render(spec, context)
 
+        if decision.kind == "swap_photo":
+            # $0 swap of real Robin photo slot(s) with fresh Vault photos
+            seen = set(int(i) for i in spec.get("seen_asset_ids", []) if i is not None)
+            existing_slots = list(spec.get("real_photo_slots", []))
+            if decision.panel_index is not None and 1 <= decision.panel_index <= 4:
+                target_slots = [decision.panel_index - 1]
+            elif existing_slots:
+                target_slots = existing_slots
+            else:
+                target_slots = list(_REAL_PHOTO_SLOTS[_requested_real_photo_count(feedback, self._default_real_photos)])
+
+            fresh_photos = self._fetch_vault_photos(
+                prompt,
+                limit=len(target_slots),
+                exclude_ids=seen,
+            )
+            if fresh_photos:
+                panels = [_decode_panel(b) for b in spec["panels_b64"]]
+                new_ids: list[int] = []
+                for slot_idx, photo in zip(target_slots, fresh_photos):
+                    panels[slot_idx] = _face_aware_panel(
+                        photo["raw_bytes"],
+                        face_bbox=photo["face_bbox"],
+                    )
+                    aid = int(photo["asset_id"])
+                    seen.add(aid)
+                    new_ids.append(aid)
+                spec["panels_b64"] = [_encode_panel(p) for p in panels]
+                spec["real_photo_slots"] = sorted(set(existing_slots).union(target_slots))[:3]
+                spec["real_asset_ids"] = new_ids
+                spec["seen_asset_ids"] = sorted(seen)
+            return self._render(spec, context)
+
         if decision.kind == "regen_panel":
             if decision.layout:
                 spec["layout"] = decision.layout
-            # If user asked for a specific panel (1..4) or redraw, regenerate only that panel
             if decision.panel_index is not None and 1 <= decision.panel_index <= 4:
                 idx = decision.panel_index - 1
                 panel_prompts = list(spec.get("panel_prompts", [prompt] * 4))
                 updated_prompt = f"{panel_prompts[idx]}. Feedback: {feedback}"
                 panel_prompts[idx] = updated_prompt
-                ref_bytes, _, ref_tags = self._fetch_reference_photos(prompt)
+                vault_photos = self._fetch_vault_photos(prompt, limit=2)
+                ref_jpegs = [p["ref_jpeg"] for p in vault_photos]
+                ref_tags = list(dict.fromkeys(t for p in vault_photos for t in p["tags"]))[:6]
                 new_panel_bytes = self._generator.generate_single_panel(
                     updated_prompt,
                     prop_descriptions=ref_tags or None,
-                    prop_refs=ref_bytes or None,
+                    prop_refs=ref_jpegs or None,
                 )
                 with Image.open(io.BytesIO(new_panel_bytes)) as img:
                     spec["panels_b64"][idx] = _encode_panel(img)
                 spec["panel_prompts"] = panel_prompts
                 spec["regen_count"] = int(spec.get("regen_count", 0)) + 1
             elif decision.layout is None:
-                # Generic redraw without panel index -> regenerate panel 1
-                ref_bytes, _, ref_tags = self._fetch_reference_photos(prompt)
+                vault_photos = self._fetch_vault_photos(prompt, limit=2)
+                ref_jpegs = [p["ref_jpeg"] for p in vault_photos]
+                ref_tags = list(dict.fromkeys(t for p in vault_photos for t in p["tags"]))[:6]
                 new_panel_bytes = self._generator.generate_single_panel(
                     f"{prompt}. {feedback}",
                     prop_descriptions=ref_tags or None,
-                    prop_refs=ref_bytes or None,
+                    prop_refs=ref_jpegs or None,
                 )
                 with Image.open(io.BytesIO(new_panel_bytes)) as img:
                     spec["panels_b64"][0] = _encode_panel(img)
