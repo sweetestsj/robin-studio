@@ -48,14 +48,21 @@ class CinematicHandler:
     def _select_slides(
         self, prompt: str, *, exclude_ids: set[int] | None = None
     ) -> tuple[list[dict[str, Any]], list[int]]:
-        matches = self._vault.search(prompt, limit=self._photo_count, exclude_ids=exclude_ids)
+        from verticals.vault_query import select_diverse_candidates
+
+        pool = self._vault.search(prompt, limit=self._photo_count * 3, exclude_ids=exclude_ids)
+        matches = select_diverse_candidates(pool, self._photo_count, min_hours_apart=2.0)
         if len(matches) < self._photo_count and exclude_ids:
-            extra = self._vault.search(
+            extra_pool = self._vault.search(
                 prompt,
-                limit=self._photo_count - len(matches),
+                limit=(self._photo_count - len(matches)) * 2,
                 exclude_ids={m.asset_id for m in matches},
             )
-            matches.extend(extra)
+            matches.extend(
+                select_diverse_candidates(
+                    extra_pool, self._photo_count - len(matches), min_hours_apart=2.0
+                )
+            )
 
         serialized: list[dict[str, Any]] = []
         asset_ids: list[int] = []

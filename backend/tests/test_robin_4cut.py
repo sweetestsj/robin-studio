@@ -35,12 +35,18 @@ class CountingGenerator(FallbackPastelGenerator):
         self.grid_calls = 0
         self.panel_calls = 0
 
-    def plan_script(self, prompt: str):
+    def plan_script(self, prompt: str, *, real_photos=None, real_slots=None):
         self.plan_calls += 1
-        return super().plan_script(prompt)
+        return super().plan_script(prompt, real_photos=real_photos, real_slots=real_slots)
 
     def generate_grid_2x2(
-        self, panel_prompts, *, prop_descriptions=None, prop_refs=None, style_id="pastel"
+        self,
+        panel_prompts,
+        *,
+        prop_descriptions=None,
+        prop_refs=None,
+        style_id="pastel",
+        character_continuity=None,
     ):
         self.grid_calls += 1
         return super().generate_grid_2x2(
@@ -48,10 +54,17 @@ class CountingGenerator(FallbackPastelGenerator):
             prop_descriptions=prop_descriptions,
             prop_refs=prop_refs,
             style_id=style_id,
+            character_continuity=character_continuity,
         )
 
     def generate_single_panel(
-        self, panel_prompt, *, prop_descriptions=None, prop_refs=None, style_id="pastel"
+        self,
+        panel_prompt,
+        *,
+        prop_descriptions=None,
+        prop_refs=None,
+        style_id="pastel",
+        character_continuity=None,
     ):
         self.panel_calls += 1
         return super().generate_single_panel(
@@ -59,6 +72,7 @@ class CountingGenerator(FallbackPastelGenerator):
             prop_descriptions=prop_descriptions,
             prop_refs=prop_refs,
             style_id=style_id,
+            character_continuity=character_continuity,
         )
 
 
@@ -236,8 +250,23 @@ def test_handler_mixes_1_to_3_real_robin_photos_and_swaps_at_zero_cost():
     captured_refs: list[bytes] = []
 
     class RefSpyGenerator(CountingGenerator):
+        def __init__(self) -> None:
+            super().__init__()
+            self.plan_real_photos_count = 0
+
+        def plan_script(self, prompt: str, *, real_photos=None, real_slots=None):
+            if real_photos:
+                self.plan_real_photos_count = len(real_photos)
+            return super().plan_script(prompt, real_photos=real_photos, real_slots=real_slots)
+
         def generate_grid_2x2(
-            self, panel_prompts, *, prop_descriptions=None, prop_refs=None, style_id="pastel"
+            self,
+            panel_prompts,
+            *,
+            prop_descriptions=None,
+            prop_refs=None,
+            style_id="pastel",
+            character_continuity=None,
         ):
             if prop_refs:
                 captured_refs.extend(prop_refs)
@@ -246,6 +275,7 @@ def test_handler_mixes_1_to_3_real_robin_photos_and_swaps_at_zero_cost():
                 prop_descriptions=prop_descriptions,
                 prop_refs=prop_refs,
                 style_id=style_id,
+                character_continuity=character_continuity,
             )
 
     vault = InMemoryVaultQuery(
@@ -324,6 +354,21 @@ def test_drawing_style_presets_and_korean_style_switch():
     assert res2.status_code == 200
     assert res2.json()["versions"][-1]["spec"]["style"] == "hajime"
     assert res2.json()["versions"][-1]["spec"]["style_label"] == "더파이팅풍"
+
+
+def test_select_diverse_candidates_skips_same_event_burst():
+    from datetime import datetime, timedelta, timezone
+    from verticals.vault_query import VaultCandidate, select_diverse_candidates
+
+    t0 = datetime(2025, 4, 1, 12, 0, tzinfo=timezone.utc)
+    cands = [
+        VaultCandidate(1, "d1", "k1", "photo", taken_at=t0),
+        VaultCandidate(2, "d2", "k2", "photo", taken_at=t0 + timedelta(minutes=5)),
+        VaultCandidate(3, "d3", "k3", "photo", taken_at=t0 + timedelta(days=10)),
+    ]
+    picked = select_diverse_candidates(cands, 2, min_hours_apart=2.0)
+    assert [c.asset_id for c in picked] == [1, 3]
+
 
 
 

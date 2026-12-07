@@ -123,18 +123,24 @@ def build_2x2_grid_prompt(
     prop_descriptions: list[str] | None = None,
     has_reference_photos: bool = False,
     style_id: str = DEFAULT_STYLE_ID,
+    character_continuity: str | None = None,
 ) -> str:
     """Build a text-free 2x2 illustration prompt locked to the Robin Character Sheet & chosen style."""
     if len(panel_prompts) != 4:
         raise ValueError("Expected exactly 4 panel prompts")
     preset = get_style_preset(style_id)
     ref_line = f"{REFERENCE_PHOTO_INSTRUCTION}\n\n" if has_reference_photos else ""
+    continuity_line = (
+        f"LOCKED CHARACTER AGE & OUTFIT (keep 100% identical across all 4 panels — never change age, hairstyle, or clothes between panels): {character_continuity}\n"
+        if character_continuity
+        else ""
+    )
     props_line = ""
     if prop_descriptions:
         props_line = f"\nVault Prop References to weave naturally into the scenes: {', '.join(prop_descriptions)}."
 
     return (
-        f"{ref_line}{ROBIN_CHARACTER_SHEET}\n{preset.prompt_directive}{props_line}\n\n"
+        f"{ref_line}{ROBIN_CHARACTER_SHEET}\n{continuity_line}{preset.prompt_directive}{props_line}\n\n"
         "Create a clean 2x2 four-panel square grid illustration (4 equal quadrants, thin white gutter, "
         "no outer border, no panel numbers):\n"
         f"- Top-left panel (1): {panel_prompts[0]}\n"
@@ -151,15 +157,19 @@ def build_single_panel_prompt(
     prop_descriptions: list[str] | None = None,
     has_reference_photos: bool = False,
     style_id: str = DEFAULT_STYLE_ID,
+    character_continuity: str | None = None,
 ) -> str:
     """Build a text-free single square panel prompt for targeted panel regeneration."""
     preset = get_style_preset(style_id)
     ref_line = f"{REFERENCE_PHOTO_INSTRUCTION}\n\n" if has_reference_photos else ""
+    continuity_line = (
+        f"LOCKED CHARACTER AGE & OUTFIT: {character_continuity}\n" if character_continuity else ""
+    )
     props_line = ""
     if prop_descriptions:
         props_line = f"\nVault Prop References: {', '.join(prop_descriptions)}."
     return (
-        f"{ref_line}{ROBIN_CHARACTER_SHEET}\n{preset.prompt_directive}{props_line}\n\n"
+        f"{ref_line}{ROBIN_CHARACTER_SHEET}\n{continuity_line}{preset.prompt_directive}{props_line}\n\n"
         f"Single square illustration panel: {panel_prompt}\n\n"
         f"{NO_TEXT_GUARDRAIL}"
     )
