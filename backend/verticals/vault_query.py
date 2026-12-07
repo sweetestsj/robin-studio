@@ -141,6 +141,207 @@ def filter_negated_candidates(
     return filtered or candidates
 
 
+_LOCATION_LEXICON: dict[str, tuple[str, ...]] = {
+    "놀이터": ("놀이터", "playground", "slide", "미끄럼틀", "그네", "swing", "outdoor", "야외", "park", "공원"),
+    "공원": ("공원", "park", "outdoor", "야외", "산책", "grass", "잔디", "trees", "nature"),
+    "바다": ("바다", "해변", "beach", "ocean", "sea", "sand", "모래"),
+    "해변": ("해변", "바다", "beach", "ocean", "sea", "sand"),
+    "카페": ("카페", "cafe", "coffee", "커피"),
+    "집": ("집", "거실", "방", "home", "indoor", "living room", "bed", "침대"),
+    "목욕": ("목욕", "욕조", "bath", "tub", "water", "물놀이"),
+    "식당": ("식당", "restaurant", "dining", "밥", "식사"),
+    "산책": ("산책", "유모차", "stroller", "walk", "outdoor", "야외", "공원"),
+    "유모차": ("유모차", "stroller", "walk", "outdoor", "산책"),
+    "동물원": ("동물원", "zoo", "animal", "동물"),
+    "여행": ("여행", "travel", "trip", "car", "차", "outdoor"),
+    "무대": ("무대", "stage", "idol", "star", "spotlight", "연예인"),
+}
+
+_OBJECT_LEXICON: dict[str, tuple[str, ...]] = {
+    "미끄럼틀": ("미끄럼틀", "slide", "playground", "놀이터"),
+    "그네": ("그네", "swing", "playground", "놀이터"),
+    "장난감": ("장난감", "toy", "toys", "play", "블록"),
+    "책": ("책", "book", "reading", "독서"),
+    "밥": ("밥", "이유식", "식사", "간식", "food", "eating", "meal", "snack"),
+    "이유식": ("이유식", "밥", "food", "eating", "spoon", "meal"),
+    "간식": ("간식", "snack", "food", "eating"),
+    "모자": ("모자", "hat", "cap", "bucket hat"),
+    "꽃": ("꽃", "flower", "flowers", "blossom"),
+    "강아지": ("강아지", "dog", "puppy", "pet"),
+    "고양이": ("고양이", "cat", "kitten", "pet"),
+    "인형": ("인형", "doll", "plush", "teddy"),
+    "케이크": ("케이크", "cake", "birthday"),
+    "공": ("공", "ball", "play"),
+    "물놀이": ("물놀이", "수영", "pool", "swim", "water", "bath"),
+    "아빠": ("아빠", "dad", "father"),
+    "엄마": ("엄마", "mom", "mother"),
+}
+
+_EMOTION_LEXICON: dict[str, tuple[str, ...]] = {
+    "즐거": ("happy", "joy", "joyful", "smiling", "smile", "laugh", "laughing", "cheerful", "playful", "웃음", "행복", "즐거움", "미소"),
+    "신나": ("excited", "happy", "joy", "playful", "laugh", "smiling", "신남", "웃음"),
+    "재미": ("fun", "playful", "happy", "laugh", "smiling", "웃음"),
+    "행복": ("happy", "warm", "joy", "smiling", "smile", "행복", "미소"),
+    "웃": ("smile", "smiling", "laugh", "laughing", "happy", "웃음", "미소"),
+    "울": ("cry", "crying", "sad", "pout", "울음"),
+    "졸": ("sleep", "sleeping", "nap", "sleepy", "cozy", "낮잠", "수면"),
+    "잠": ("sleep", "sleeping", "nap", "bed", "cozy", "낮잠", "수면"),
+    "놀란": ("surprised", "curious", "호기심"),
+    "집중": ("focused", "curious", "serious", "집중"),
+}
+
+_EVENT_LEXICON: dict[str, tuple[str, ...]] = {
+    "백일": ("백일", "100일", "100-day", "100 days", "baekil"),
+    "100일": ("백일", "100일", "100-day", "100 days", "baekil"),
+    "돌": ("돌", "돌잔치", "first birthday", "birthday", "생일"),
+    "생일": ("생일", "birthday", "cake", "케이크", "돌잔치"),
+    "크리스마스": ("크리스마스", "christmas", "santa", "tree"),
+    "한복": ("한복", "hanbok", "설날", "추석", "traditional"),
+}
+
+_CEREMONIAL_EVENT_TAGS: tuple[str, ...] = (
+    "백일",
+    "100일",
+    "100-day",
+    "100 days",
+    "baekil",
+    "돌잔치",
+    "first birthday",
+    "한복",
+    "hanbok",
+    "christmas",
+    "크리스마스",
+)
+
+_STOP_WORDS: set[str] = {
+    "로빈",
+    "로빈이",
+    "로빈이가",
+    "로빈이의",
+    "로빈이는",
+    "만화",
+    "네컷",
+    "로빈네컷",
+    "사진",
+    "이야기",
+    "에서",
+    "하는",
+    "되는",
+    "있는",
+    "우리",
+    "오늘",
+    "귀여운",
+}
+
+
+@dataclass(frozen=True)
+class QueryFacets:
+    """Structured location, object, emotion, event, and negation facets extracted from a user prompt."""
+
+    positive_query: str
+    locations: list[str]
+    objects: list[str]
+    emotions: list[str]
+    events: list[str]
+    keywords: list[str]
+    negative_terms: list[str]
+
+
+def extract_query_facets(prompt: str) -> QueryFacets:
+    """Extract location, object, emotion, event, keyword, and negation facets from a Korean/English prompt."""
+    positive_query, negative_terms = parse_query_negations(prompt)
+    lowered = positive_query.lower()
+
+    def _match_lexicon(lexicon: dict[str, tuple[str, ...]]) -> list[str]:
+        found: list[str] = []
+        for stem, syns in lexicon.items():
+            if stem in lowered:
+                found.extend(syns)
+        return list(dict.fromkeys(found))
+
+    locations = _match_lexicon(_LOCATION_LEXICON)
+    objects = _match_lexicon(_OBJECT_LEXICON)
+    emotions = _match_lexicon(_EMOTION_LEXICON)
+    events = _match_lexicon(_EVENT_LEXICON)
+
+    raw_tokens = _re.findall(r"[가-힣a-zA-Z0-9]{2,}", lowered)
+    keywords = [tok for tok in dict.fromkeys(raw_tokens) if tok not in _STOP_WORDS]
+
+    return QueryFacets(
+        positive_query=positive_query,
+        locations=locations,
+        objects=objects,
+        emotions=emotions,
+        events=events,
+        keywords=keywords,
+        negative_terms=negative_terms,
+    )
+
+
+def score_candidate_hybrid(
+    candidate: VaultCandidate,
+    facets: QueryFacets,
+    *,
+    vector_rank: int = 0,
+    total_candidates: int = 1,
+) -> float:
+    """Score a VaultCandidate combining pgvector rank + structured facet matches - mismatched event penalty."""
+    haystack = " ".join(
+        [
+            *(t.lower() for t in candidate.tags),
+            (candidate.mood or "").lower(),
+            (candidate.age_label or "").lower(),
+        ]
+    )
+
+    # Base semantic similarity score from vector rank (1.0 -> 0.55)
+    score = 1.0 - (vector_rank / max(total_candidates, 1)) * 0.45
+
+    if facets.locations and any(term in haystack for term in facets.locations):
+        score += 0.90
+    if facets.objects and any(term in haystack for term in facets.objects):
+        score += 0.70
+    if facets.emotions and any(term in haystack for term in facets.emotions):
+        score += 0.35
+    if facets.events and any(term in haystack for term in facets.events):
+        score += 0.90
+
+    kw_hits = sum(1 for kw in facets.keywords if kw in haystack)
+    score += min(kw_hits * 0.25, 0.50)
+
+    # Penalize strong ceremonial event photos (e.g. 백일잔치, 돌잔치) when prompt did NOT ask for an event
+    if not facets.events and any(tag in haystack for tag in _CEREMONIAL_EVENT_TAGS):
+        score -= 0.60
+
+    return score
+
+
+def rerank_candidates_hybrid(
+    candidates: list[VaultCandidate],
+    prompt: str,
+    *,
+    top_k: int = 6,
+    min_hours_apart: float = 2.0,
+    jitter: float = 0.10,
+) -> list[VaultCandidate]:
+    """Hybrid keyword+vector reranking with mild jitter for variety and burst diversity."""
+    import random
+
+    if not candidates:
+        return []
+    facets = extract_query_facets(prompt)
+    filtered = filter_negated_candidates(candidates, facets.negative_terms)
+    total = len(filtered)
+    scored: list[tuple[float, VaultCandidate]] = []
+    for idx, cand in enumerate(filtered):
+        base = score_candidate_hybrid(cand, facets, vector_rank=idx, total_candidates=total)
+        noise = random.uniform(-jitter, jitter) if jitter > 0 else 0.0
+        scored.append((base + noise, cand))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    ordered = [cand for _, cand in scored]
+    return select_diverse_candidates(ordered, top_k, min_hours_apart=min_hours_apart)
+
+
 class InMemoryVaultQuery:
     """Hermetic in-memory Vault query for unit/integration tests and zero-DB dev."""
 

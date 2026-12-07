@@ -22,6 +22,8 @@ class FourCutScript:
     captions: list[str]
     panel_prompts: list[str]
     character_continuity: str = ""
+    selected_photo_indices: list[int] | None = None
+    selected_slots: list[int] | None = None
 
 
 class FourCutGenerator(Protocol):
@@ -31,6 +33,8 @@ class FourCutGenerator(Protocol):
         *,
         real_photos: list[bytes] | None = None,
         real_slots: list[int] | None = None,
+        candidate_metadata: list[dict[str, object]] | None = None,
+        max_real_photos: int | None = None,
     ) -> FourCutScript: ...
 
     def generate_grid_2x2(
@@ -70,6 +74,8 @@ class FallbackPastelGenerator:
         *,
         real_photos: list[bytes] | None = None,
         real_slots: list[int] | None = None,
+        candidate_metadata: list[dict[str, object]] | None = None,
+        max_real_photos: int | None = None,
     ) -> FourCutScript:
         today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
         clean = prompt.strip() or "로빈이의 즐거운 하루"
@@ -197,12 +203,51 @@ class GeminiFourCutGenerator:
         *,
         real_photos: list[bytes] | None = None,
         real_slots: list[int] | None = None,
+        candidate_metadata: list[dict[str, object]] | None = None,
+        max_real_photos: int | None = None,
     ) -> FourCutScript:
         from app.gemini_http import gemini_base_url, gemini_headers
 
         today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
         slots = [s + 1 for s in (real_slots or [])]
-        if real_photos and slots:
+        shortlist_mode = bool(real_photos and candidate_metadata)
+        max_pick = max(1, min(3, max_real_photos or len(slots) or 1))
+
+        if shortlist_mode and real_photos and candidate_metadata:
+            catalog_lines: list[str] = []
+            for idx, meta in enumerate(candidate_metadata[: len(real_photos)], start=1):
+                tags = meta.get("tags") or []
+                mood = meta.get("mood") or "unknown"
+                taken = meta.get("taken_at") or "unknown"
+                catalog_lines.append(
+                    f"  - Candidate {idx}: tags={tags}, mood={mood}, date={taken}"
+                )
+            catalog_text = "\n".join(catalog_lines)
+            photo_guidance = (
+                f"\nCANDIDATE REAL PHOTOS OF ROBIN (attached in order 1..{len(real_photos)}):\n"
+                f"{catalog_text}\n\n"
+                "CRITICAL STORYTELLING & RELEVANCE GATE RULES:\n"
+                "1. TIGHT STORY FIRST: All 4 panels (기-승-전-결) MUST form ONE tight, coherent story strictly about the user's request. "
+                "NEVER derail or pivot the story to match an unrelated photo (e.g., never switch a playground story into a 100-day party!).\n"
+                f"2. SELECT ONLY RELEVANT PHOTO(S): Inspect each attached candidate photo. Pick up to {max_pick} candidate(s) whose "
+                "location, objects, or emotion genuinely fit the user's story.\n"
+                "   - REJECT any photo with a clashing setting or event (e.g., a 100-day/백일 banquet table during a playground or outdoor story).\n"
+                "   - REACTION MATCH (Option A): If no photo matches the exact location, a close-up smiling/laughing/expressive photo of Robin "
+                "with a simple or neutral background MAY be picked as a punchline/reaction panel ONLY if it blends seamlessly into the story.\n"
+                "   - PURE CARTOON FALLBACK (Option B): If NONE of the candidates fit the story cleanly, return "
+                '"selected_photo_indices": [] and "selected_slots": [] so all 4 panels render as a cohesive cartoon!\n'
+                "3. PLACEMENT & GROUNDING: If you pick candidate(s), assign each to the panel slot (1..4) where it fits most naturally "
+                "(often panel 4 for a heartwarming payoff, or panel 2/4 for 2 photos). Write truthful Korean captions for chosen photo panels "
+                "that STILL stay 100% inside the story arc, and invent completely new, dynamic cartoon scenes for all other panels.\n"
+                "4. CHARACTER CONTINUITY: Observe Robin's actual age (infant/baby vs toddler), hairstyle, and clothing from the attached photos "
+                "and keep Robin's EXACT SAME age, hairstyle, and a single consistent outfit across EVERY cartoon panel.\n"
+            )
+            json_extra = (
+                '- "selected_photo_indices": array of 1-based candidate numbers chosen (0 to '
+                f"{max_pick} items, e.g. [2] or [])\n"
+                '- "selected_slots": array of 1-based panel numbers (1..4) matching selected_photo_indices length (e.g. [4] or [])\n'
+            )
+        elif real_photos and slots:
             photo_guidance = (
                 f"\nCRITICAL STORYTELLING RULE: The {len(real_photos)} attached real photo(s) of Robin (로빈) "
                 f"will be placed DIRECTLY into panel(s) {slots} as the real-life payoff/punchline.\n"
@@ -213,21 +258,25 @@ class GeminiFourCutGenerator:
                 "NEVER describe a cartoon panel that merely repeats or traces the same scene/pose as the real photo.\n"
                 "4. Keep Robin's EXACT SAME age, hairstyle, and outfit across EVERY cartoon panel.\n"
             )
+            json_extra = ""
         else:
             photo_guidance = ""
+            json_extra = ""
 
         instruction = (
             "You are planning a warm, cute, cohesive Korean 4-cut family comic (기승전결) about a child named 로빈 (Robin). "
             f"{photo_guidance}"
             "Return ONLY valid JSON with:\n"
+            f"{json_extra}"
             '- "character_continuity": concise English description of Robin\'s exact age, hairstyle, and single consistent outfit to keep identical across all panels\n'
             '- "captions": array of 4 short, heartwarming Korean handwritten captions (<= 18 chars each, natural spoken Korean)\n'
             '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles, consistent outfit & age)\n'
             f"User request: {prompt}"
         )
 
+        max_attached = 5 if shortlist_mode else 3
         parts: list[dict] = [{"text": instruction}]
-        for photo_bytes in (real_photos or [])[:3]:
+        for photo_bytes in (real_photos or [])[:max_attached]:
             parts.append(
                 {
                     "inlineData": {
@@ -256,11 +305,48 @@ class GeminiFourCutGenerator:
             captions.append("행복한 로빈이")
         while len(panel_prompts) < 4:
             panel_prompts.append(f"Robin smiling warmly during {prompt}")
+
+        selected_photo_indices: list[int] | None = None
+        selected_slots: list[int] | None = None
+        if shortlist_mode and "selected_photo_indices" in parsed:
+            raw_indices = parsed.get("selected_photo_indices") or []
+            raw_slots = parsed.get("selected_slots") or []
+            num_cands = len(real_photos or [])
+            clean_indices: list[int] = []
+            for raw_i in raw_indices:
+                try:
+                    idx0 = int(raw_i) - 1
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= idx0 < num_cands and idx0 not in clean_indices:
+                    clean_indices.append(idx0)
+                if len(clean_indices) >= max_pick:
+                    break
+            clean_slots: list[int] = []
+            for raw_s in raw_slots:
+                try:
+                    slot0 = int(raw_s) - 1
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= slot0 < 4 and slot0 not in clean_slots:
+                    clean_slots.append(slot0)
+            # Default slot assignment if model gave indices without enough valid slots
+            fallback_slots = [3, 1, 0, 2]
+            for fs in fallback_slots:
+                if len(clean_slots) >= len(clean_indices):
+                    break
+                if fs not in clean_slots:
+                    clean_slots.append(fs)
+            selected_photo_indices = clean_indices
+            selected_slots = clean_slots[: len(clean_indices)]
+
         return FourCutScript(
             date_label=today,
             captions=captions,
             panel_prompts=panel_prompts,
             character_continuity=continuity,
+            selected_photo_indices=selected_photo_indices,
+            selected_slots=selected_slots,
         )
 
     def _call_image_model(self, prompt_text: str, prop_refs: list[bytes] | None) -> bytes:
