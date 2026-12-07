@@ -35,9 +35,51 @@ body {
   margin: 0 auto;
 }
 
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem 0;
+}
+
+.brand-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.lang-toggle {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+  box-shadow: 0 2px 8px rgba(90, 59, 59, 0.05);
+}
+
+.lang-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lang-btn.active {
+  background: var(--pink);
+  color: #fff;
+}
+
 .content {
   flex: 1;
-  padding: 1rem 1rem calc(5.25rem + env(safe-area-inset-bottom));
+  padding: 0.75rem 1rem calc(5.25rem + env(safe-area-inset-bottom));
 }
 
 .workspace {
@@ -291,8 +333,8 @@ body {
 
 .action-row {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.6rem;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.55rem;
 }
 
 .feedback-input-row {

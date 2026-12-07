@@ -35,6 +35,7 @@ class FourCutGenerator(Protocol):
         real_slots: list[int] | None = None,
         candidate_metadata: list[dict[str, object]] | None = None,
         max_real_photos: int | None = None,
+        language: str = "ko",
     ) -> FourCutScript: ...
 
     def generate_grid_2x2(
@@ -76,16 +77,25 @@ class FallbackPastelGenerator:
         real_slots: list[int] | None = None,
         candidate_metadata: list[dict[str, object]] | None = None,
         max_real_photos: int | None = None,
+        language: str = "ko",
     ) -> FourCutScript:
         today = datetime.now(timezone.utc).strftime("%Y.%m.%d")
-        clean = prompt.strip() or "로빈이의 즐거운 하루"
+        clean = prompt.strip() or ("Robin's happy day" if language == "en" else "로빈이의 즐거운 하루")
         short = clean[:18]
-        captions = [
-            f"{short} 시작!",
-            "반짝반짝 신나는 순간",
-            "까르르 웃음꽃이 활짝",
-            "오늘도 행복한 로빈이",
-        ]
+        if language == "en":
+            captions = [
+                f"{short} begins!",
+                "Sparkling fun moment",
+                "Giggles all around",
+                "Happy Robin today",
+            ]
+        else:
+            captions = [
+                f"{short} 시작!",
+                "반짝반짝 신나는 순간",
+                "까르르 웃음꽃이 활짝",
+                "오늘도 행복한 로빈이",
+            ]
         panel_prompts = [
             f"Robin starting the adventure: {clean}, warm morning sunlight",
             f"Robin happily playing and discovering details of: {clean}",
@@ -205,6 +215,7 @@ class GeminiFourCutGenerator:
         real_slots: list[int] | None = None,
         candidate_metadata: list[dict[str, object]] | None = None,
         max_real_photos: int | None = None,
+        language: str = "ko",
     ) -> FourCutScript:
         from app.gemini_http import gemini_base_url, gemini_headers
 
@@ -212,6 +223,12 @@ class GeminiFourCutGenerator:
         slots = [s + 1 for s in (real_slots or [])]
         shortlist_mode = bool(real_photos and candidate_metadata)
         max_pick = max(1, min(3, max_real_photos or len(slots) or 1))
+        is_en = language == "en"
+        caption_lang_spec = (
+            "array of 4 short, heartwarming English handwritten captions (<= 28 chars each, natural cute spoken English)"
+            if is_en
+            else "array of 4 short, heartwarming Korean handwritten captions (<= 18 chars each, natural spoken Korean)"
+        )
 
         if shortlist_mode and real_photos and candidate_metadata:
             catalog_lines: list[str] = []
@@ -269,7 +286,7 @@ class GeminiFourCutGenerator:
             "Return ONLY valid JSON with:\n"
             f"{json_extra}"
             '- "character_continuity": concise English description of Robin\'s exact age, hairstyle, and single consistent outfit to keep identical across all panels\n'
-            '- "captions": array of 4 short, heartwarming Korean handwritten captions (<= 18 chars each, natural spoken Korean)\n'
+            f'- "captions": {caption_lang_spec}\n'
             '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles, consistent outfit & age)\n'
             f"User request: {prompt}"
         )

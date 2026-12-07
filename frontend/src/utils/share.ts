@@ -1,23 +1,54 @@
-export type ShareOutcome = "shared" | "downloaded" | "cancelled";
+export type ShareOutcome = "shared" | "copied" | "downloaded" | "cancelled";
+
+async function fetchBlob(url: string): Promise<Blob> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error("Failed to load generated file.");
+  }
+  return response.blob();
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  }
+}
 
 /**
- * Save or share a generated PNG/MP4 to the user's phone.
- * Prefers Web Share API with `files` (works on iPhone Safari & Android Chrome),
- * and falls back to an `<a download>` blob download on desktop/unsupported browsers.
+ * Always download the generated PNG/MP4 directly to the device's Downloads folder.
  */
-export async function saveOrShareAsset(params: {
+export async function downloadAsset(params: {
+  url: string;
+  filename: string;
+}): Promise<void> {
+  const blob = await fetchBlob(params.url);
+  triggerBrowserDownload(blob, params.filename);
+}
+
+/**
+ * Share the generated PNG/MP4:
+ * 1. Native Web Share API with files (iOS Safari, Android Chrome, macOS Safari AirDrop/Messages)
+ * 2. Clipboard image copy on desktop browsers without file Web Share (e.g. macOS Chrome -> ⌘V paste)
+ * 3. Direct file download fallback when neither share nor clipboard is available
+ */
+export async function shareAsset(params: {
   url: string;
   filename: string;
   title: string;
   mimeType: "image/png" | "video/mp4";
 }): Promise<ShareOutcome> {
   const { url, filename, title, mimeType } = params;
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error("파일을 불러오지 못했어요.");
-  }
-  const blob = await response.blob();
-  const file = new File([blob], filename, { type: blob.type || mimeType });
+  const blob = await fetchBlob(url);
+  const resolvedType = blob.type || mimeType;
+  const file = new File([blob], filename, { type: resolvedType });
 
   const nav = navigator as Navigator & {
     canShare?: (data: ShareData) => boolean;
@@ -33,21 +64,28 @@ export async function saveOrShareAsset(params: {
         if (err instanceof DOMException && err.name === "AbortError") {
           return "cancelled";
         }
-        // Fall through to direct download if Web Share rejects
+        // Fall through to clipboard or download if Web Share rejects
       }
     }
   }
 
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    return "downloaded";
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  // Desktop Chrome/Edge fallback: copy PNG directly to clipboard for instant ⌘V paste
+  if (
+    resolvedType === "image/png" &&
+    typeof navigator.clipboard?.write === "function" &&
+    typeof ClipboardItem !== "undefined"
+  ) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      return "copied";
+    } catch {
+      // Fall through to direct download if clipboard permission is denied
+    }
   }
+
+  triggerBrowserDownload(blob, filename);
+  return "downloaded";
 }
+
+/** Backward-compatible alias for legacy callers. */
+export const saveOrShareAsset = shareAsset;

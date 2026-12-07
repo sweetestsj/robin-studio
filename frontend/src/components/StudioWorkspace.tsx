@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { createSession, resetSession, submitFeedback } from "../api/studio";
+import { Lang, UI_STRINGS } from "../i18n";
 import {
-  FEEDBACK_KIND_LABELS,
   ROBIN_4CUT_STYLES,
   RobinStyleId,
   SessionVersion,
@@ -9,25 +9,37 @@ import {
   VERTICALS,
   VerticalId,
 } from "../types/studio";
-import { saveOrShareAsset } from "../utils/share";
+import { downloadAsset, shareAsset } from "../utils/share";
 
 interface StudioWorkspaceProps {
   vertical: VerticalId;
+  lang: Lang;
   session: StudioSession | null;
   onSessionChange: (session: StudioSession | null) => void;
 }
 
+function buildDownloadFilename(vertical: VerticalId, version: number, ext: string): string {
+  const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const slug = vertical === "robin_4cut" ? "4cut" : vertical.replace("_", "-");
+  return `robin-${slug}-v${version}-${dateTag}.${ext}`;
+}
+
 export function StudioWorkspace({
   vertical,
+  lang,
   session,
   onSessionChange,
 }: StudioWorkspaceProps) {
   const meta = VERTICALS[vertical];
+  const t = UI_STRINGS[lang];
+  const vCopy = t.verticals[vertical];
+
   const [prompt, setPrompt] = useState("");
   const [selectedStyle, setSelectedStyle] = useState<RobinStyleId>("pastel");
   const [feedback, setFeedback] = useState("");
   const [selectedVersionNum, setSelectedVersionNum] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +67,15 @@ export function StudioWorkspace({
     setError(null);
     setNotice(null);
     try {
-      const options = vertical === "robin_4cut" ? { style: selectedStyle } : undefined;
+      const options: Record<string, unknown> = { language: lang };
+      if (vertical === "robin_4cut") {
+        options.style = selectedStyle;
+      }
       const created = await createSession(vertical, trimmed, options);
       onSessionChange(created);
       setPrompt("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "초안 생성 중 오류가 발생했어요.");
+      setError(err instanceof Error ? err.message : t.errGenerate);
     } finally {
       setBusy(false);
     }
@@ -80,10 +95,10 @@ export function StudioWorkspace({
       setFeedback("");
       if (updated.current_version === 0) {
         onSessionChange(null);
-        setNotice("초기화했어요. 새로운 아이디어를 입력해 보세요!");
+        setNotice(t.noticeResetFeedback);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "수정 요청 중 오류가 발생했어요.");
+      setError(err instanceof Error ? err.message : t.errFeedback);
     } finally {
       setBusy(false);
     }
@@ -99,49 +114,69 @@ export function StudioWorkspace({
       onSessionChange(null);
       setFeedback("");
       setPrompt("");
-      setNotice("초기화했어요. 처음부터 새로 만들 수 있어요.");
+      setNotice(t.noticeResetDone);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "초기화 중 오류가 발생했어요.");
+      setError(err instanceof Error ? err.message : t.errReset);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleSaveOrShare() {
+  async function handleSave() {
+    if (!session || !activeVersion?.output_url || saving) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const ext = activeVersion.media_type === "video/mp4" ? "mp4" : "png";
+      const filename = buildDownloadFilename(vertical, activeVersion.version, ext);
+      await downloadAsset({ url: activeVersion.output_url, filename });
+      setNotice(t.noticeSaved(filename));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.errSave);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleShare() {
     if (!session || !activeVersion?.output_url || sharing) return;
     setSharing(true);
     setError(null);
     setNotice(null);
     try {
       const ext = activeVersion.media_type === "video/mp4" ? "mp4" : "png";
-      const outcome = await saveOrShareAsset({
+      const filename = buildDownloadFilename(vertical, activeVersion.version, ext);
+      const outcome = await shareAsset({
         url: activeVersion.output_url,
-        filename: `robin-${vertical}-v${activeVersion.version}.${ext}`,
-        title: `${meta.label} v${activeVersion.version}`,
+        filename,
+        title: `${vCopy.label} v${activeVersion.version}`,
         mimeType: activeVersion.media_type,
       });
       if (outcome === "shared") {
-        setNotice("공유 시트를 열었어요.");
+        setNotice(t.noticeShared);
+      } else if (outcome === "copied") {
+        setNotice(t.noticeCopied);
       } else if (outcome === "downloaded") {
-        setNotice("기기에 저장을 시작했어요.");
+        setNotice(t.noticeShareFallbackDownload(filename));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "저장/공유 중 오류가 발생했어요.");
+      setError(err instanceof Error ? err.message : t.errShare);
     } finally {
       setSharing(false);
     }
   }
 
   return (
-    <section className="workspace" aria-label={meta.label}>
+    <section className="workspace" aria-label={vCopy.label}>
       <header className="workspace-header">
         <div className="workspace-title-row">
           <span className="workspace-emoji" aria-hidden="true">
             {meta.emoji}
           </span>
           <div>
-            <h1>{meta.label}</h1>
-            <p className="subtitle">{meta.description}</p>
+            <h1>{vCopy.label}</h1>
+            <p className="subtitle">{vCopy.description}</p>
           </div>
         </div>
       </header>
@@ -161,8 +196,8 @@ export function StudioWorkspace({
         <form className="card prompt-card" onSubmit={handleGenerateDraft}>
           {vertical === "robin_4cut" && (
             <div className="style-picker">
-              <span className="field-label">그림 스타일</span>
-              <div className="chip-row" role="radiogroup" aria-label="그림 스타일 선택">
+              <span className="field-label">{t.styleLabel}</span>
+              <div className="chip-row" role="radiogroup" aria-label={t.styleAria}>
                 {ROBIN_4CUT_STYLES.map((st) => (
                   <button
                     key={st.id}
@@ -173,26 +208,26 @@ export function StudioWorkspace({
                     disabled={busy}
                     onClick={() => setSelectedStyle(st.id)}
                   >
-                    {st.emoji} {st.label}
+                    {st.emoji} {t.styles[st.id]}
                   </button>
                 ))}
               </div>
             </div>
           )}
           <label className="field-label" htmlFor={`prompt-${vertical}`}>
-            어떤 추억을 만들어 볼까요?
+            {t.promptLabel}
           </label>
           <textarea
             id={`prompt-${vertical}`}
             className="textarea"
             rows={4}
-            placeholder={meta.placeholder}
+            placeholder={vCopy.placeholder}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             disabled={busy}
           />
-          <div className="chip-row" aria-label="예시 프롬프트">
-            {meta.examplePrompts.map((ex) => (
+          <div className="chip-row" aria-label={t.examplePromptsAria}>
+            {vCopy.examplePrompts.map((ex) => (
               <button
                 key={ex}
                 type="button"
@@ -209,7 +244,7 @@ export function StudioWorkspace({
             className="btn btn-primary btn-full"
             disabled={busy || !prompt.trim()}
           >
-            {busy ? "초안 만드는 중..." : "초안 만들기"}
+            {busy ? t.generateBusy : t.generateIdle}
           </button>
         </form>
       ) : (
@@ -219,7 +254,7 @@ export function StudioWorkspace({
               <span className="prompt-pill">{session.prompt}</span>
               {activeVersion?.feedback_kind && (
                 <span className="kind-badge">
-                  {FEEDBACK_KIND_LABELS[activeVersion.feedback_kind]}
+                  {t.feedbackKinds[activeVersion.feedback_kind]}
                 </span>
               )}
             </div>
@@ -237,7 +272,7 @@ export function StudioWorkspace({
                 ) : (
                   <img
                     src={activeVersion.output_url}
-                    alt={`${meta.label} 버전 ${activeVersion.version}`}
+                    alt={`${vCopy.label} v${activeVersion.version}`}
                     className="media-content"
                   />
                 )
@@ -247,18 +282,20 @@ export function StudioWorkspace({
                     {meta.emoji}
                   </span>
                   <p>
-                    <strong>v{activeVersion?.version ?? session.current_version}</strong> 초안이
-                    준비되었어요
+                    <strong>v{activeVersion?.version ?? session.current_version}</strong>{" "}
+                    {t.draftReadySuffix}
                   </p>
                   {activeVersion?.feedback && (
-                    <p className="placeholder-sub">반영된 요청: “{activeVersion.feedback}”</p>
+                    <p className="placeholder-sub">
+                      {t.appliedRequestPrefix} “{activeVersion.feedback}”
+                    </p>
                   )}
                 </div>
               )}
             </div>
 
             {session.versions.length > 0 && (
-              <div className="version-bar" aria-label="버전 히스토리">
+              <div className="version-bar" aria-label={t.versionHistoryAria}>
                 {session.versions.map((v) => {
                   const isCurrent = activeVersion?.version === v.version;
                   return (
@@ -280,10 +317,18 @@ export function StudioWorkspace({
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={sharing || !activeVersion?.output_url}
-                onClick={handleSaveOrShare}
+                disabled={saving || !activeVersion?.output_url}
+                onClick={handleSave}
               >
-                {sharing ? "준비 중..." : "저장 / 공유"}
+                {saving ? t.savingBtn : `💾 ${t.saveBtn}`}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={sharing || !activeVersion?.output_url}
+                onClick={handleShare}
+              >
+                {sharing ? t.sharingBtn : `📤 ${t.shareBtn}`}
               </button>
               <button
                 type="button"
@@ -291,17 +336,17 @@ export function StudioWorkspace({
                 disabled={busy}
                 onClick={handleReset}
               >
-                초기화
+                {t.resetBtn}
               </button>
             </div>
           </div>
 
           <form className="card feedback-card" onSubmit={handleSendFeedback}>
             <label className="field-label" htmlFor={`feedback-${vertical}`}>
-              수정하고 싶은 부분을 알려주세요
+              {t.feedbackLabel}
             </label>
-            <div className="chip-row" aria-label="빠른 수정 제안">
-              {meta.quickFeedback.map((q) => (
+            <div className="chip-row" aria-label={t.quickFeedbackAria}>
+              {vCopy.quickFeedback.map((q) => (
                 <button
                   key={q}
                   type="button"
@@ -317,8 +362,8 @@ export function StudioWorkspace({
               <input
                 id={`feedback-${vertical}`}
                 type="text"
-                className="text-input"
-                placeholder="예: 2번 컷 문구를 '신나는 하루!'로 바꿔줘"
+                className="input"
+                placeholder={t.feedbackPlaceholder}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
                 disabled={busy}
@@ -328,7 +373,7 @@ export function StudioWorkspace({
                 className="btn btn-secondary"
                 disabled={busy || !feedback.trim()}
               >
-                {busy ? "반영 중" : "보내기"}
+                {busy ? t.feedbackSubmitBusy : t.feedbackSubmitIdle}
               </button>
             </div>
           </form>
