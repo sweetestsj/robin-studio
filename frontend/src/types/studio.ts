@@ -132,7 +132,7 @@ export const ROBIN_4CUT_STYLES: readonly RobinStyleOption[] = [
   { id: "ghibli", label: "지브리 감성", emoji: "🌿" },
   { id: "crayon", label: "크레파스 일기", emoji: "🖍️" },
   { id: "clay3d", label: "클레이 3D", emoji: "🧸" },
-  { id: "slamdunk", label: "슬램덩크풍", emoji: "🏀" },
-  { id: "hajime", label: "더파이팅풍", emoji: "🥊" },
+  { id: "slamdunk", label: "슬램덩크", emoji: "🏀" },
+  { id: "hajime", label: "더파이팅", emoji: "🥊" },
 ] as const;
 
