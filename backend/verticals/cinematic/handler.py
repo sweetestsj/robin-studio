@@ -48,19 +48,33 @@ class CinematicHandler:
     def _select_slides(
         self, prompt: str, *, exclude_ids: set[int] | None = None
     ) -> tuple[list[dict[str, Any]], list[int]]:
-        from verticals.vault_query import select_diverse_candidates
+        from verticals.vault_query import rerank_candidates_hybrid
 
-        pool = self._vault.search(prompt, limit=self._photo_count * 3, exclude_ids=exclude_ids)
-        matches = select_diverse_candidates(pool, self._photo_count, min_hours_apart=2.0)
+        pool = self._vault.search(
+            prompt, limit=max(self._photo_count * 6, 30), exclude_ids=exclude_ids
+        )
+        matches = rerank_candidates_hybrid(
+            pool,
+            prompt,
+            top_k=self._photo_count,
+            min_hours_apart=2.0,
+            jitter=0.08 if exclude_ids is None else 0.0,
+            exclude_unrelated_events=True,
+        )
         if len(matches) < self._photo_count and exclude_ids:
             extra_pool = self._vault.search(
                 prompt,
-                limit=(self._photo_count - len(matches)) * 2,
+                limit=max((self._photo_count - len(matches)) * 6, 18),
                 exclude_ids={m.asset_id for m in matches},
             )
             matches.extend(
-                select_diverse_candidates(
-                    extra_pool, self._photo_count - len(matches), min_hours_apart=2.0
+                rerank_candidates_hybrid(
+                    extra_pool,
+                    prompt,
+                    top_k=self._photo_count - len(matches),
+                    min_hours_apart=2.0,
+                    jitter=0.0,
+                    exclude_unrelated_events=True,
                 )
             )
 
