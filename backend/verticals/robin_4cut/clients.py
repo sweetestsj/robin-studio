@@ -205,10 +205,10 @@ class GeminiFourCutGenerator:
         url = f"{gemini_base_url(self._api_key)}/{self._image_model}:generateContent"
         payload = {
             "contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"responseModalities": ["IMAGE"]},
+            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
         }
         resp = httpx.post(
-            url, headers=gemini_headers(self._api_key), json=payload, timeout=self._timeout
+            url, headers=gemini_headers(self._api_key), json=payload, timeout=max(90.0, self._timeout)
         )
         resp.raise_for_status()
         for part in resp.json()["candidates"][0]["content"]["parts"]:

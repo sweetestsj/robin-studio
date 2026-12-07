@@ -126,6 +126,7 @@ class VerticalRegistry:
 def build_default_registry(
     *,
     gemini_api_key: str = "",
+    gemini_text_model: str = "gemini-flash-latest",
     gemini_image_model: str = "gemini-3.1-flash-image",
     vault_query=None,
 ) -> VerticalRegistry:
@@ -143,14 +144,18 @@ def build_default_registry(
 
     registry = VerticalRegistry()
     fourcut_gen = (
-        GeminiFourCutGenerator(api_key=gemini_api_key, image_model=gemini_image_model)
+        GeminiFourCutGenerator(
+            api_key=gemini_api_key,
+            text_model=gemini_text_model,
+            image_model=gemini_image_model,
+        )
         if gemini_api_key
         else FallbackPastelGenerator()
     )
     registry.register(RobinFourCutHandler(generator=fourcut_gen))
 
     copywriter = (
-        GeminiCardCopyWriter(api_key=gemini_api_key)
+        GeminiCardCopyWriter(api_key=gemini_api_key, model=gemini_text_model)
         if gemini_api_key
         else FallbackCardCopyWriter()
     )
