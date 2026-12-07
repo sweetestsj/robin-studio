@@ -41,6 +41,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
+    volumes:
+      - ./backend/data:/app/data
     ports: ["8000:8000"]
 
   frontend:

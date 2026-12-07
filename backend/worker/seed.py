@@ -46,16 +46,47 @@ SEED_THEMES: tuple[tuple[str, list[str], str], ...] = (
 )
 
 
+def _read_takeout_timestamp(image_path: Path) -> datetime | None:
+    """Read Google Takeout sidecar JSON `photoTakenTime.timestamp` if present."""
+    candidates = [
+        image_path.parent / f"{image_path.name}.supplemental-metadata.json",
+        image_path.parent / f"{image_path.name}.json",
+        image_path.with_suffix(".json"),
+    ]
+    for sidecar in candidates:
+        if not sidecar.is_file():
+            continue
+        try:
+            data = json.loads(sidecar.read_text(encoding="utf-8"))
+            ts_str = (
+                (data.get("photoTakenTime") or {}).get("timestamp")
+                or (data.get("creationTime") or {}).get("timestamp")
+            )
+            if ts_str is not None:
+                return datetime.fromtimestamp(float(ts_str), tz=timezone.utc)
+        except Exception:
+            continue
+    return None
+
+
 class LocalFolderDriveClient:
     """Adapter implementing `DriveClient` over a local directory of photos.
 
-    Leaves source files untouched by default (`delete_after_ingest=False`) so
-    mock libraries or Google Photos exports can be safely re-tested.
+    Reads Google Takeout `.json` sidecars for exact capture timestamps when present,
+    optionally samples `sample_count` photos evenly across the full timeline, and
+    leaves source files untouched by default (`delete_after_ingest=False`).
     """
 
-    def __init__(self, root_dir: str | Path, *, delete_after_ingest: bool = False) -> None:
+    def __init__(
+        self,
+        root_dir: str | Path,
+        *,
+        delete_after_ingest: bool = False,
+        sample_count: int | None = None,
+    ) -> None:
         self._root = Path(root_dir)
         self._delete_after_ingest = delete_after_ingest
+        self._sample_count = sample_count
         self._paths_by_id: dict[str, Path] = {}
 
     def _file_id_for(self, path: Path) -> str:
@@ -75,7 +106,9 @@ class LocalFolderDriveClient:
             mime, _ = mimetypes.guess_type(path.name)
             mime = mime or "image/jpeg"
             stat = path.stat()
-            mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
+            taken_at = _read_takeout_timestamp(path) or datetime.fromtimestamp(
+                stat.st_mtime, tz=timezone.utc
+            )
             fid = self._file_id_for(path)
             self._paths_by_id[fid] = path
             files.append(
@@ -83,10 +116,25 @@ class LocalFolderDriveClient:
                     id=fid,
                     name=path.name,
                     mime_type=mime,
-                    created_time=mtime,
-                    modified_time=mtime,
+                    created_time=taken_at,
+                    modified_time=datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc),
                     size=stat.st_size,
                 )
+            )
+
+        if self._sample_count is not None and len(files) > self._sample_count:
+            from .gphotos_album import sample_across_timeline
+
+            total = len(files)
+            files = sample_across_timeline(
+                files,
+                timestamp_fn=lambda f: f.created_time,
+                target_count=self._sample_count,
+            )
+            logger.info(
+                "Local folder found %d photos; sampled %d evenly across timeline",
+                total,
+                len(files),
             )
         return files
 
@@ -203,10 +251,15 @@ def ingest_local_folder(
     source_dir: str | Path,
     *,
     use_gemini: bool = False,
+    sample_count: int | None = None,
 ) -> dict:
     """Ingest a local photo folder into MinIO + Postgres using the M1 VaultSyncWorker."""
     settings = get_settings()
-    drive = LocalFolderDriveClient(source_dir, delete_after_ingest=False)
+    drive = LocalFolderDriveClient(
+        source_dir,
+        delete_after_ingest=False,
+        sample_count=sample_count,
+    )
     if use_gemini:
         if not settings.gemini_api_key:
             raise ValueError("ROBIN_GEMINI_API_KEY is required when --use-gemini is set")
@@ -249,6 +302,12 @@ def main(argv: list[str] | None = None) -> int:
     p_ing = sub.add_parser("ingest", help="Ingest a local photo folder into MinIO + Postgres")
     p_ing.add_argument("--dir", default="data/seed_photos", help="Source photo folder")
     p_ing.add_argument(
+        "--sample",
+        type=int,
+        default=None,
+        help="Optional max photos sampled evenly across the timeline (e.g. 500)",
+    )
+    p_ing.add_argument(
         "--use-gemini",
         action="store_true",
         help="Use live Gemini Vision & embeddings instead of the $0 offline stub",
@@ -260,7 +319,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"downloaded": len(files), "dir": str(Path(args.dir).resolve())}))
         return 0
     if args.cmd == "ingest":
-        report = ingest_local_folder(args.dir, use_gemini=args.use_gemini)
+        report = ingest_local_folder(
+            args.dir,
+            use_gemini=args.use_gemini,
+            sample_count=args.sample,
+        )
         print(json.dumps(report, ensure_ascii=False))
         return 0 if not report.get("errors") else 1
     return 1
