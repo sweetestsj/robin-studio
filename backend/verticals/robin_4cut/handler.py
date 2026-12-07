@@ -84,18 +84,18 @@ class RobinFourCutHandler:
         if self._vault is None:
             return []
         try:
-            import random
-            from verticals.vault_query import select_diverse_candidates
+            from verticals.vault_query import rerank_candidates_hybrid
 
-            pool = self._vault.search(prompt, limit=max(limit * 6, 18), exclude_ids=exclude_ids)
+            pool = self._vault.search(prompt, limit=max(limit * 6, 24), exclude_ids=exclude_ids)
             if not pool and exclude_ids:
-                pool = self._vault.search(prompt, limit=max(limit * 6, 18))
-            diverse = select_diverse_candidates(pool, max(limit * 3, 6), min_hours_apart=2.0)
-            if len(diverse) > limit and exclude_ids is None:
-                # Sample from top diverse semantic matches so a single hub photo doesn't dominate
-                matches = random.sample(diverse, limit)
-            else:
-                matches = diverse[:limit]
+                pool = self._vault.search(prompt, limit=max(limit * 6, 24))
+            matches = rerank_candidates_hybrid(
+                pool,
+                prompt,
+                top_k=limit,
+                min_hours_apart=2.0,
+                jitter=0.10 if exclude_ids is None else 0.0,
+            )
         except Exception:
             return []
 
@@ -105,9 +105,9 @@ class RobinFourCutHandler:
                 raw = self._vault.load_image_bytes(cand)
                 with Image.open(io.BytesIO(raw)) as img:
                     rgb = ImageOps.exif_transpose(img).convert("RGB")
-                    rgb.thumbnail((768, 768), Image.Resampling.LANCZOS)
+                    rgb.thumbnail((512, 512), Image.Resampling.LANCZOS)
                     buf = io.BytesIO()
-                    rgb.save(buf, format="JPEG", quality=85)
+                    rgb.save(buf, format="JPEG", quality=82)
                     ref_jpeg = buf.getvalue()
                 photos.append(
                     {
@@ -115,7 +115,9 @@ class RobinFourCutHandler:
                         "raw_bytes": raw,
                         "ref_jpeg": ref_jpeg,
                         "face_bbox": cand.face_bbox,
-                        "tags": list(cand.tags[:3]),
+                        "tags": list(cand.tags[:5]),
+                        "mood": cand.mood,
+                        "taken_at": cand.taken_at.strftime("%Y-%m-%d") if cand.taken_at else None,
                     }
                 )
             except Exception:
@@ -142,34 +144,62 @@ class RobinFourCutHandler:
         detected = detect_style_from_text(prompt)
         preset = get_style_preset(str(raw_style) if raw_style else (detected or DEFAULT_STYLE_ID))
 
-        # 1. Pick diverse real Robin photos FIRST so story, age, outfit, and captions align!
+        # 1. Fetch a hybrid-ranked shortlist of diverse real Robin photos (location/object/emotion + variety)
         desired_real = _requested_real_photo_count(prompt, default_count=self._default_real_photos)
-        vault_photos = self._fetch_vault_photos(prompt, limit=desired_real)
-        real_count = min(len(vault_photos), desired_real, 3)
-        real_slots = list(_REAL_PHOTO_SLOTS.get(real_count, ()))
-        real_jpegs = [p["ref_jpeg"] for p in vault_photos[:real_count]]
-        ref_tags = list(dict.fromkeys(t for p in vault_photos[:real_count] for t in p["tags"]))[:6]
+        shortlist_limit = max(desired_real, 5)
+        shortlist = self._fetch_vault_photos(prompt, limit=shortlist_limit)
+        default_real_count = min(len(shortlist), desired_real, 3)
+        default_slots = list(_REAL_PHOTO_SLOTS.get(default_real_count, ()))
+        candidate_jpegs = [p["ref_jpeg"] for p in shortlist]
+        candidate_meta = [
+            {"tags": p["tags"], "mood": p.get("mood"), "taken_at": p.get("taken_at")}
+            for p in shortlist
+        ]
 
-        # 2. Plan 4-cut script WITH the actual real photos attached so captions & scenes match 100%
-        script = self._generator.plan_script(
-            prompt,
-            real_photos=real_jpegs or None,
-            real_slots=real_slots or None,
-        )
+        # 2. Let the story writer inspect the shortlist, pick ONLY relevant photo(s) (or 0!), and write a tight arc
+        import inspect
 
-        # 3. Generate matching cartoon panels locked to observed character age & outfit
+        plan_kwargs: dict[str, Any] = {
+            "real_photos": candidate_jpegs or None,
+            "real_slots": default_slots or None,
+        }
+        sig = inspect.signature(self._generator.plan_script)
+        if "candidate_metadata" in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        ):
+            plan_kwargs["candidate_metadata"] = candidate_meta or None
+            plan_kwargs["max_real_photos"] = desired_real
+
+        script = self._generator.plan_script(prompt, **plan_kwargs)
+
+        # 3. Resolve writer-selected photos (respecting relevance gate when writer returns [])
+        if script.selected_photo_indices is not None:
+            chosen_photos = [
+                shortlist[i] for i in script.selected_photo_indices if 0 <= i < len(shortlist)
+            ]
+            real_slots = list(script.selected_slots or [])[: len(chosen_photos)]
+        else:
+            chosen_photos = shortlist[:default_real_count]
+            real_slots = default_slots[: len(chosen_photos)]
+
+        # Always keep at least 1 real photo as face/age reference for cartoon panels even on pure-cartoon fallback
+        ref_source = chosen_photos or shortlist[:1]
+        ref_jpegs = [p["ref_jpeg"] for p in ref_source[:2]]
+        ref_tags = list(dict.fromkeys(t for p in chosen_photos for t in p["tags"]))[:6]
+
+        # 4. Generate matching cartoon panels locked to observed character age & outfit
         grid_bytes = self._generator.generate_grid_2x2(
             script.panel_prompts,
             prop_descriptions=ref_tags or None,
-            prop_refs=real_jpegs[:2] or None,
+            prop_refs=ref_jpegs or None,
             style_id=preset.id,
             character_continuity=script.character_continuity or None,
         )
         panels = split_2x2_grid(grid_bytes)
 
-        # 4. Place the exact real Robin photos into their grounded slots
+        # 5. Place the writer-selected real Robin photos into their chosen slots
         real_asset_ids: list[int] = []
-        for slot_idx, photo in zip(real_slots, vault_photos[:real_count]):
+        for slot_idx, photo in zip(real_slots, chosen_photos):
             panels[slot_idx] = _face_aware_panel(
                 photo["raw_bytes"],
                 face_bbox=photo["face_bbox"],
@@ -187,7 +217,7 @@ class RobinFourCutHandler:
             "captions": list(script.captions),
             "panel_prompts": list(script.panel_prompts),
             "panels_b64": [_encode_panel(p) for p in panels],
-            "ref_asset_ids": [int(p["asset_id"]) for p in vault_photos[:2]],
+            "ref_asset_ids": [int(p["asset_id"]) for p in ref_source[:2]],
             "real_photo_slots": real_slots,
             "real_asset_ids": real_asset_ids,
             "seen_asset_ids": list(real_asset_ids),

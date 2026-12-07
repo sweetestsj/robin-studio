@@ -387,6 +387,99 @@ def test_korean_negation_excludes_baekil_photos():
     assert [r.asset_id for r in results] == [2]
 
 
+def test_hybrid_facet_reranking_penalizes_unrelated_baekil_photo():
+    from verticals.vault_query import VaultCandidate, extract_query_facets, rerank_candidates_hybrid
+
+    facets = extract_query_facets("놀이터에서 즐거운 로빈이")
+    assert "놀이터" in facets.locations and "playground" in facets.locations
+    assert "happy" in facets.emotions
+    assert facets.events == []
+
+    # Even if vector search ranks the 백일 photo first, hybrid scoring promotes the playground photo and demotes 백일
+    cands = [
+        VaultCandidate(1, "d1", "k1", "photo", tags=["로빈", "백일", "100-day", "가족"], mood="happy"),
+        VaultCandidate(2, "d2", "k2", "photo", tags=["로빈", "놀이터", "미끄럼틀", "야외"], mood="joyful"),
+        VaultCandidate(3, "d3", "k3", "photo", tags=["로빈", "웃음", "실내"], mood="smiling"),
+    ]
+    ranked = rerank_candidates_hybrid(cands, "놀이터에서 즐거운 로빈이", top_k=3, jitter=0.0)
+    assert [c.asset_id for c in ranked] == [2, 3, 1]
 
 
+def test_shortlist_relevance_gate_allows_pure_cartoon_fallback():
+    from verticals.robin_4cut.clients import FourCutScript
+    from verticals.vault_query import InMemoryVaultQuery, VaultCandidate
 
+    class RejectingWriter(FallbackPastelGenerator):
+        def __init__(self) -> None:
+            self.seen_meta = None
+            self.seen_prop_refs = None
+
+        def plan_script(self, prompt, *, real_photos=None, real_slots=None, candidate_metadata=None, max_real_photos=None):
+            self.seen_meta = candidate_metadata
+            base = super().plan_script(prompt)
+            return FourCutScript(
+                date_label=base.date_label,
+                captions=base.captions,
+                panel_prompts=base.panel_prompts,
+                character_continuity="baby Robin in blue bucket hat",
+                selected_photo_indices=[],
+                selected_slots=[],
+            )
+
+        def generate_grid_2x2(self, panel_prompts, *, prop_descriptions=None, prop_refs=None, style_id="pastel", character_continuity=None):
+            self.seen_prop_refs = prop_refs
+            return super().generate_grid_2x2(
+                panel_prompts,
+                prop_descriptions=prop_descriptions,
+                prop_refs=prop_refs,
+                style_id=style_id,
+                character_continuity=character_continuity,
+            )
+
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(10, "d10", "k10", "photo", tags=["로빈", "백일", "100-day"], mood="happy"),
+            VaultCandidate(11, "d11", "k11", "photo", tags=["로빈", "실내", "침대"], mood="cozy"),
+        ]
+    )
+    gen = RejectingWriter()
+    handler = RobinFourCutHandler(generator=gen, vault=vault, default_real_photos=1)
+    ctx = VerticalContext(fonts_dir=FONTS_DIR, session_id="s1", version=1)
+    out = handler.generate_draft("놀이터에서 즐거운 로빈이", ctx)
+
+    assert gen.seen_meta is not None and len(gen.seen_meta) == 2
+    assert out.spec["real_asset_ids"] == []
+    assert out.spec["real_photo_slots"] == []
+    # Still passes at least 1 real photo as face reference so cartoon Robin looks like Robin
+    assert gen.seen_prop_refs is not None and len(gen.seen_prop_refs) == 1
+
+
+def test_shortlist_writer_picks_matching_candidate_and_custom_slot():
+    from verticals.robin_4cut.clients import FourCutScript
+    from verticals.vault_query import InMemoryVaultQuery, VaultCandidate
+
+    class PickingWriter(FallbackPastelGenerator):
+        def plan_script(self, prompt, *, real_photos=None, real_slots=None, candidate_metadata=None, max_real_photos=None):
+            base = super().plan_script(prompt)
+            # Pick the 2nd candidate (index 1) and place it in Panel 2 (slot 1)
+            return FourCutScript(
+                date_label=base.date_label,
+                captions=base.captions,
+                panel_prompts=base.panel_prompts,
+                selected_photo_indices=[1],
+                selected_slots=[1],
+            )
+
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(20, "d20", "k20", "photo", tags=["로빈", "놀이터", "미끄럼틀"], mood="happy"),
+            VaultCandidate(21, "d21", "k21", "photo", tags=["로빈", "공원", "웃음"], mood="joyful"),
+        ]
+    )
+    handler = RobinFourCutHandler(generator=PickingWriter(), vault=vault, default_real_photos=1)
+    ctx = VerticalContext(fonts_dir=FONTS_DIR, session_id="s2", version=1)
+    out = handler.generate_draft("놀이터에서 즐거운 로빈이", ctx)
+
+    assert out.spec["real_photo_slots"] == [1]
+    assert len(out.spec["real_asset_ids"]) == 1
+    assert out.spec["real_asset_ids"][0] in {20, 21}
