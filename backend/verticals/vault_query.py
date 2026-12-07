@@ -162,8 +162,15 @@ _OBJECT_LEXICON: dict[str, tuple[str, ...]] = {
     "그네": ("그네", "swing", "playground", "놀이터"),
     "장난감": ("장난감", "toy", "toys", "play", "블록"),
     "책": ("책", "book", "reading", "독서"),
-    "밥": ("밥", "이유식", "식사", "간식", "food", "eating", "meal", "snack"),
-    "이유식": ("이유식", "밥", "food", "eating", "spoon", "meal"),
+    "밥": ("밥", "이유식", "식사", "간식", "음식", "food", "eating", "eat", "meal", "snack", "feeding", "highchair", "spoon"),
+    "먹": ("먹", "밥", "이유식", "식사", "간식", "음식", "food", "eating", "eat", "meal", "snack", "feeding", "highchair", "spoon", "fruit", "과일", "딸기", "수박", "빵", "아이스크림"),
+    "음식": ("음식", "밥", "이유식", "식사", "간식", "food", "eating", "eat", "meal", "snack", "feeding"),
+    "과일": ("과일", "딸기", "수박", "fruit", "eating", "snack", "food"),
+    "딸기": ("딸기", "strawberry", "fruit", "과일", "eating", "snack", "food"),
+    "수박": ("수박", "watermelon", "fruit", "과일", "eating", "snack", "food"),
+    "아이스크림": ("아이스크림", "ice cream", "dessert", "snack", "eating", "food"),
+    "빵": ("빵", "bread", "bakery", "snack", "eating", "food"),
+    "이유식": ("이유식", "밥", "food", "eating", "spoon", "meal", "feeding", "highchair"),
     "간식": ("간식", "snack", "food", "eating"),
     "모자": ("모자", "hat", "cap", "bucket hat"),
     "꽃": ("꽃", "flower", "flowers", "blossom"),
@@ -323,14 +330,30 @@ def rerank_candidates_hybrid(
     top_k: int = 6,
     min_hours_apart: float = 2.0,
     jitter: float = 0.10,
+    exclude_unrelated_events: bool = True,
 ) -> list[VaultCandidate]:
-    """Hybrid keyword+vector reranking with mild jitter for variety and burst diversity."""
+    """Hybrid keyword+vector reranking with mild jitter for variety, event guard, and burst diversity."""
     import random
 
     if not candidates:
         return []
     facets = extract_query_facets(prompt)
     filtered = filter_negated_candidates(candidates, facets.negative_terms)
+
+    # Hard-exclude ceremonial event photos (e.g. 백일잔치, 돌잔치) when prompt didn't ask for an event
+    # and we have enough non-event candidates to satisfy top_k.
+    if exclude_unrelated_events and not facets.events:
+        non_event = [
+            c
+            for c in filtered
+            if not any(
+                tag in " ".join([*(t.lower() for t in c.tags), (c.mood or "").lower()])
+                for tag in _CEREMONIAL_EVENT_TAGS
+            )
+        ]
+        if len(non_event) >= top_k:
+            filtered = non_event
+
     total = len(filtered)
     scored: list[tuple[float, VaultCandidate]] = []
     for idx, cand in enumerate(filtered):

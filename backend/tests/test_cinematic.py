@@ -185,3 +185,23 @@ def test_cinematic_handler_draft_text_edit_swap_music_and_swap_photo():
         "로빈이의 첫 바닷가 여행", v3.spec, "사진 몇 장 교체해줘", d_photo, ctx
     )
     assert set(v4.spec["asset_ids"]).isdisjoint(set(v1.spec["asset_ids"]))
+
+
+def test_cinematic_excludes_unrelated_baekil_photos_for_eating_prompt():
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(1, "d1", "k1", "photo", tags=["로빈", "백일", "100-day", "가족"], mood="happy"),
+            VaultCandidate(2, "d2", "k2", "photo", tags=["로빈", "백일", "baekil", "케이크"], mood="happy"),
+            VaultCandidate(3, "d3", "k3", "photo", tags=["로빈", "이유식", "eating", "spoon"], mood="happy"),
+            VaultCandidate(4, "d4", "k4", "photo", tags=["로빈", "간식", "food", "snack"], mood="joyful"),
+            VaultCandidate(5, "d5", "k5", "photo", tags=["로빈", "딸기", "fruit", "eating"], mood="smiling"),
+            VaultCandidate(6, "d6", "k6", "photo", tags=["로빈", "밥", "meal", "highchair"], mood="happy"),
+            VaultCandidate(7, "d7", "k7", "photo", tags=["로빈", "아이스크림", "snack", "food"], mood="playful"),
+        ]
+    )
+    handler = CinematicHandler(vault=vault, photo_count=5)
+    _, asset_ids = handler._select_slides("먹는거를 좋아하는 로빈이")
+    assert len(asset_ids) == 5
+    assert 1 not in asset_ids and 2 not in asset_ids
+    assert set(asset_ids) == {3, 4, 5, 6, 7}
+

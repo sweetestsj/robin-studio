@@ -191,37 +191,42 @@ def render_cinematic_reel(
     title_duration: float = 2.0,
     clip_duration: float | None = None,
     transition_duration: float = 0.5,
+    include_title_card: bool = False,
 ) -> bytes:
-    """Render a 10–15s 9:16 H.264+AAC MP4 reel with FFmpeg (Ken Burns + xfade + audio fade)."""
+    """Render a 10–15s 9:16 H.264+AAC MP4 reel with FFmpeg (smooth fade-in + Ken Burns + xfade + audio fade)."""
     if not slides:
         raise ValueError("At least 1 slide is required to render a cinematic reel")
 
     # Auto-tune per-slide duration so 5-7 photos land cleanly inside 10.5-14.5 seconds
     n_slides = len(slides)
+    effective_title_dur = title_duration if include_title_card else 0.0
+    n_transitions = n_slides if include_title_card else max(0, n_slides - 1)
     if clip_duration is None:
         target_total = 12.0 if n_slides <= 5 else (13.2 if n_slides == 6 else 14.2)
         clip_duration = max(
             1.6,
-            (target_total - title_duration + n_slides * transition_duration) / n_slides,
+            (target_total - effective_title_dur + n_transitions * transition_duration) / n_slides,
         )
 
-    total_duration = title_duration + n_slides * clip_duration - n_slides * transition_duration
+    total_duration = effective_title_dur + n_slides * clip_duration - n_transitions * transition_duration
     w, h = resolution
 
     with tempfile.TemporaryDirectory(prefix="robin-cine-") as tmp:
         tmp_dir = Path(tmp)
 
-        # 1. Deterministic Korean title card PNG
-        title_path = tmp_dir / "00_title.png"
-        title_path.write_bytes(
-            render_title_card_png(
-                title,
-                subtitle=subtitle,
-                date_label=date_label,
-                size=resolution,
-                fonts_dir=fonts_dir,
+        # 1. Optional Korean title card PNG (disabled by default for direct smooth photo fade-in)
+        title_path: Path | None = None
+        if include_title_card:
+            title_path = tmp_dir / "00_title.png"
+            title_path.write_bytes(
+                render_title_card_png(
+                    title,
+                    subtitle=subtitle,
+                    date_label=date_label,
+                    size=resolution,
+                    fonts_dir=fonts_dir,
+                )
             )
-        )
 
         # 2. Face-aware fitted slide PNGs
         slide_paths: list[Path] = []
@@ -243,21 +248,24 @@ def render_cinematic_reel(
 
         # 4. Build FFmpeg inputs + filter_complex
         cmd: list[str] = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error"]
-        # Input 0: title card (looped for title_duration)
-        cmd.extend(["-loop", "1", "-t", f"{title_duration:.2f}", "-i", str(title_path)])
-        # Inputs 1..N: single-frame stills (zoompan expands each 1 frame -> d=frames)
+        if include_title_card and title_path is not None:
+            cmd.extend(["-loop", "1", "-t", f"{title_duration:.2f}", "-i", str(title_path)])
         for sp in slide_paths:
             cmd.extend(["-i", str(sp)])
-        # Input N+1: audio track
-        audio_input_idx = 1 + n_slides
+        audio_input_idx = (1 if include_title_card else 0) + n_slides
         cmd.extend(["-i", str(audio_path)])
 
         filter_parts: list[str] = []
-        # Title stream
-        filter_parts.append(
-            f"[0:v]scale={w}:{h},setsar=1,fps={fps},format=yuv420p[v0]"
-        )
+        video_labels: list[str] = []
+
+        if include_title_card:
+            filter_parts.append(
+                f"[0:v]scale={w}:{h},setsar=1,fps={fps},format=yuv420p[v_title]"
+            )
+            video_labels.append("v_title")
+
         # Photo streams with face-aware Ken Burns
+        input_offset = 1 if include_title_card else 0
         for idx, slide in enumerate(slides):
             kb = compute_ken_burns_filter(
                 idx,
@@ -266,19 +274,37 @@ def render_cinematic_reel(
                 fps=fps,
                 face_bbox=slide.face_bbox,
             )
-            filter_parts.append(f"[{idx + 1}:v]{kb}[v{idx + 1}]")
+            # Smooth fade-in directly on the opening photo when there is no cover card
+            if idx == 0 and not include_title_card:
+                kb = f"{kb},fade=t=in:st=0:d=0.6"
+            label = f"vs{idx}"
+            filter_parts.append(f"[{idx + input_offset}:v]{kb}[{label}]")
+            video_labels.append(label)
 
-        # Chain theme-matched xfade transitions across [v0], [v1], ..., [vN]
-        prev_label = "v0"
-        current_offset = title_duration - transition_duration
-        for idx in range(1, n_slides + 1):
-            out_label = "vout" if idx == n_slides else f"xf{idx}"
+        # Chain theme-matched xfade transitions across all video streams
+        if len(video_labels) == 1:
+            v_fade_out = max(0.1, total_duration - 0.6)
             filter_parts.append(
-                f"[{prev_label}][v{idx}]xfade=transition={track.xfade_transition}"
-                f":duration={transition_duration:.2f}:offset={max(0.1, current_offset):.2f}[{out_label}]"
+                f"[{video_labels[0]}]fade=t=out:st={v_fade_out:.2f}:d=0.6[vout]"
             )
-            prev_label = out_label
-            current_offset += clip_duration - transition_duration
+        else:
+            prev_label = video_labels[0]
+            current_offset = (
+                (title_duration if include_title_card else clip_duration) - transition_duration
+            )
+            for idx in range(1, len(video_labels)):
+                is_last = idx == len(video_labels) - 1
+                out_label = "vmerged" if is_last else f"xf{idx}"
+                filter_parts.append(
+                    f"[{prev_label}][{video_labels[idx]}]xfade=transition={track.xfade_transition}"
+                    f":duration={transition_duration:.2f}:offset={max(0.1, current_offset):.2f}[{out_label}]"
+                )
+                prev_label = out_label
+                current_offset += clip_duration - transition_duration
+            v_fade_out = max(0.1, total_duration - 0.6)
+            filter_parts.append(
+                f"[vmerged]fade=t=out:st={v_fade_out:.2f}:d=0.6[vout]"
+            )
 
         # Audio fade-in & fade-out
         fade_out_start = max(0.2, total_duration - 1.2)
