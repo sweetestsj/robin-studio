@@ -115,3 +115,22 @@ def test_download_text_free_cc0_photos_mocked_http(tmp_path: Path):
         "picnic_004.jpg",
     ]
     assert all(p.read_bytes() == fake_bytes for p in paths)
+
+
+def test_takeout_json_sidecar_and_stratified_sampling(tmp_path: Path):
+    import json
+    from datetime import datetime, timezone
+
+    base_ts = int(datetime(2024, 1, 1, tzinfo=timezone.utc).timestamp())
+    for i in range(10):
+        jpg = tmp_path / f"IMG_{i:03d}.jpg"
+        jpg.write_bytes(_make_distinct_jpeg(i + 1))
+        sidecar = tmp_path / f"IMG_{i:03d}.jpg.supplemental-metadata.json"
+        sidecar.write_text(json.dumps({"photoTakenTime": {"timestamp": str(base_ts + i * 86400)}}))
+
+    drive = LocalFolderDriveClient(tmp_path, sample_count=4)
+    sampled = drive.list_inbox_files(str(tmp_path))
+    assert len(sampled) == 4
+    assert sampled[0].created_time.year == 2024
+    assert sampled == sorted(sampled, key=lambda f: f.created_time)
+
