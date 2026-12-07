@@ -62,23 +62,25 @@ STYLE_PRESETS: dict[str, StylePreset] = {
     ),
     "slamdunk": StylePreset(
         id="slamdunk",
-        label_ko="슬램덩크풍",
+        label_ko="슬램덩크",
         prompt_directive=(
-            "Art style: iconic 1990s Japanese basketball shonen sports manga illustration, crisp dynamic black ink "
-            "brushwork, dramatic heroic angles, classic halftone screentones, high-energy speedlines, "
-            "warm retro 90s sports comic color accents turning cute everyday toddler moments into epic sports drama."
+            "Art style: iconic 1990s retro basketball sports comic illustration, crisp dynamic black ink "
+            "brushwork, dramatic heroic camera angles, classic halftone screentones, high-energy speedlines, "
+            "warm retro 90s sports comic color accents turning cute everyday toddler moments into epic sports drama. "
+            "Purely silent visual action — NO written sound effects, NO Japanese katakana/kanji, NO comic lettering."
         ),
-        keywords=("슬램덩크", "농구", "slamdunk", "slam dunk"),
+        keywords=("슬램덩크", "슬램덩크풍", "농구", "slamdunk", "slam dunk"),
     ),
     "hajime": StylePreset(
         id="hajime",
-        label_ko="더파이팅풍",
+        label_ko="더파이팅",
         prompt_directive=(
-            "Art style: classic 1990s Japanese boxing shonen manga illustration, bold expressive ink strokes, "
+            "Art style: classic 1990s retro boxing action comic illustration, bold expressive ink strokes, "
             "intense dramatic cross-hatching and kinetic impact lines, exaggerated epic determination and comedic "
-            "fighting-spirit energy turning cute toddler moments into hilarious dramatic action."
+            "fighting-spirit energy turning cute toddler moments into hilarious dramatic action. "
+            "Purely silent visual action — NO written sound effects, NO Japanese katakana/kanji, NO comic lettering."
         ),
-        keywords=("더파이팅", "더 파이팅", "복싱", "hajime", "ippo"),
+        keywords=("더파이팅", "더파이팅풍", "더 파이팅", "복싱", "hajime", "ippo"),
     ),
 }
 
@@ -90,9 +92,10 @@ ROBIN_CHARACTER_SHEET = (
 )
 
 NO_TEXT_GUARDRAIL = (
-    "STRICT RULE: ABSOLUTELY NO TEXT, NO LETTERS, NO KOREAN HANGUL, NO ENGLISH WORDS, "
-    "NO NUMBERS, NO SPEECH BUBBLES, NO SOUND-EFFECT LETTERS, NO SIGNAGE, NO WATERMARKS anywhere inside the illustration. "
-    "Pure visual storytelling only."
+    "STRICT RULE: ABSOLUTELY NO TEXT OF ANY LANGUAGE — NO JAPANESE KATAKANA, NO HIRAGANA, NO KANJI, "
+    "NO MANGA ONOMATOPOEIA OR SOUND-EFFECT LETTERS (SFX), NO KOREAN HANGUL, NO ENGLISH WORDS, "
+    "NO LETTERS, NO NUMBERS, NO SPEECH BUBBLES, NO SIGNAGE, NO WATERMARKS anywhere inside the illustration. "
+    "Express all action and emotion purely through faces, poses, speedlines, and visual effects."
 )
 
 REFERENCE_PHOTO_INSTRUCTION = (

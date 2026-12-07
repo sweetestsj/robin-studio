@@ -140,8 +140,8 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       ghibli: "지브리 감성",
       crayon: "크레파스 일기",
       clay3d: "클레이 3D",
-      slamdunk: "슬램덩크풍",
-      hajime: "더파이팅풍",
+      slamdunk: "슬램덩크",
+      hajime: "더파이팅",
     },
     feedbackKinds: {
       text_edit: "문구 수정",

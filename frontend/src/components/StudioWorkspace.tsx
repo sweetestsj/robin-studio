@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { createSession, resetSession, submitFeedback } from "../api/studio";
 import { Lang, UI_STRINGS } from "../i18n";
 import {
@@ -167,6 +167,36 @@ export function StudioWorkspace({
     }
   }
 
+  function handlePromptKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== "Tab" || e.shiftKey || busy || vCopy.examplePrompts.length === 0) return;
+    const trimmed = prompt.trim();
+    if (!trimmed) {
+      e.preventDefault();
+      setPrompt(vCopy.examplePrompts[0] ?? "");
+      return;
+    }
+    const existingIdx = vCopy.examplePrompts.indexOf(trimmed);
+    if (existingIdx !== -1 && vCopy.examplePrompts.length > 1) {
+      e.preventDefault();
+      setPrompt(vCopy.examplePrompts[(existingIdx + 1) % vCopy.examplePrompts.length] ?? "");
+    }
+  }
+
+  function handleFeedbackKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Tab" || e.shiftKey || busy || vCopy.quickFeedback.length === 0) return;
+    const trimmed = feedback.trim();
+    if (!trimmed) {
+      e.preventDefault();
+      setFeedback(vCopy.quickFeedback[0] ?? "");
+      return;
+    }
+    const existingIdx = vCopy.quickFeedback.indexOf(trimmed);
+    if (existingIdx !== -1 && vCopy.quickFeedback.length > 1) {
+      e.preventDefault();
+      setFeedback(vCopy.quickFeedback[(existingIdx + 1) % vCopy.quickFeedback.length] ?? "");
+    }
+  }
+
   return (
     <section className="workspace" aria-label={vCopy.label}>
       <header className="workspace-header">
@@ -224,6 +254,7 @@ export function StudioWorkspace({
             placeholder={vCopy.placeholder}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={handlePromptKeyDown}
             disabled={busy}
           />
           <div className="chip-row" aria-label={t.examplePromptsAria}>
@@ -366,6 +397,7 @@ export function StudioWorkspace({
                 placeholder={t.feedbackPlaceholder}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
+                onKeyDown={handleFeedbackKeyDown}
                 disabled={busy}
               />
               <button

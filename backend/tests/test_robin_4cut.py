@@ -345,7 +345,7 @@ def test_drawing_style_presets_and_korean_style_switch():
     assert res.status_code == 201
     session = res.json()
     assert session["versions"][0]["spec"]["style"] == "slamdunk"
-    assert session["versions"][0]["spec"]["style_label"] == "슬램덩크풍"
+    assert session["versions"][0]["spec"]["style_label"] == "슬램덩크"
 
     res2 = client.post(
         f"/api/sessions/{session['id']}/feedback",
@@ -353,7 +353,10 @@ def test_drawing_style_presets_and_korean_style_switch():
     )
     assert res2.status_code == 200
     assert res2.json()["versions"][-1]["spec"]["style"] == "hajime"
-    assert res2.json()["versions"][-1]["spec"]["style_label"] == "더파이팅풍"
+    assert res2.json()["versions"][-1]["spec"]["style_label"] == "더파이팅"
+    hajime_prompt = build_2x2_grid_prompt(["a", "b", "c", "d"], style_id="hajime")
+    assert "NO JAPANESE KATAKANA" in hajime_prompt
+    assert "Japanese boxing" not in hajime_prompt
 
 
 def test_select_diverse_candidates_skips_same_event_burst():
