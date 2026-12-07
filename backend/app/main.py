@@ -87,6 +87,7 @@ def create_app(
     if vertical_registry is None:
         vertical_registry = build_default_registry(
             gemini_api_key=settings.gemini_api_key,
+            gemini_text_model=settings.gemini_vision_model,
             gemini_image_model=settings.gemini_image_model,
             vault_query=vault_query,
         )
