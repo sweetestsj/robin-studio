@@ -251,8 +251,8 @@ class GeminiFourCutGenerator:
                 "   - REJECT any photo with a clashing setting or event (e.g., a 100-day/백일 banquet table during a playground or outdoor story).\n"
                 "   - REACTION MATCH (Option A): If no photo matches the exact location, a close-up smiling/laughing/expressive photo of Robin "
                 "with a simple or neutral background MAY be picked as a punchline/reaction panel ONLY if it blends seamlessly into the story.\n"
-                "   - PURE CARTOON FALLBACK (Option B): If NONE of the candidates fit the story cleanly, return "
-                '"selected_photo_indices": [] and "selected_slots": [] so all 4 panels render as a cohesive cartoon!\n'
+                "   - NO MATCHING PHOTO: If NONE of the candidates fit the story without an awkward mismatch, return "
+                '"selected_photo_indices": [] and "selected_slots": [] so the app can politely inform the user to try another story instead of forcing an off-topic photo!\n'
                 "3. PLACEMENT & GROUNDING: If you pick candidate(s), assign each to the panel slot (1..4) where it fits most naturally "
                 "(often panel 4 for a heartwarming payoff, or panel 2/4 for 2 photos). Write truthful Korean captions for chosen photo panels "
                 "that STILL stay 100% inside the story arc, and invent completely new, dynamic cartoon scenes for all other panels.\n"
