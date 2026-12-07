@@ -189,3 +189,59 @@ def test_end_to_end_api_renders_real_card_news_png():
     assert png_res.status_code == 200
     with Image.open(io.BytesIO(png_res.content)) as img:
         assert img.size == (1080, 1350)
+
+
+def test_card_news_shortlist_relevance_gate_raises_friendly_error():
+    import pytest
+    from verticals.base import NoMatchingPhotoError
+    from verticals.card_news.clients import CardCopy
+
+    class RejectingCardWriter(FallbackCardCopyWriter):
+        def write_copy(self, prompt, *, tags=None, candidate_photos=None, candidate_metadata=None, language="ko"):
+            assert candidate_photos is not None and len(candidate_photos) == 2
+            return CardCopy(
+                badge="로빈의 하루",
+                headline="테스트",
+                subtext="",
+                date_label="2026.12.07",
+                selected_photo_index=-1,
+            )
+
+    handler = CardNewsHandler(vault=_sample_vault(), copywriter=RejectingCardWriter())
+    ctx_ko = VerticalContext(fonts_dir=str(FONTS_DIR), session_id="c-rej-ko", version=1)
+    with pytest.raises(NoMatchingPhotoError, match="적절한 로빈이 사진이 없네요"):
+        handler.generate_draft("우주여행 가는 로빈이", ctx_ko)
+
+    ctx_en = VerticalContext(fonts_dir=str(FONTS_DIR), session_id="c-rej-en", version=1, options={"language": "en"})
+    with pytest.raises(NoMatchingPhotoError, match="No matching Robin photo"):
+        handler.generate_draft("Robin flying to Mars", ctx_en)
+
+
+def test_card_news_hybrid_reranking_excludes_unrelated_baekil_photo():
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(
+                asset_id=201,
+                drive_file_id="drv_baekil",
+                s3_key="vault/photos/baekil.jpg",
+                source_type="photo",
+                tags=["로빈", "백일", "100-day", "가족"],
+                mood="happy",
+                image_bytes=_solid_jpeg((240, 220, 210)),
+            ),
+            VaultCandidate(
+                asset_id=202,
+                drive_file_id="drv_park",
+                s3_key="vault/photos/park.jpg",
+                source_type="photo",
+                tags=["로빈", "공원", "야외", "산책"],
+                mood="joyful",
+                image_bytes=_solid_jpeg((140, 210, 150)),
+            ),
+        ]
+    )
+    handler = CardNewsHandler(vault=vault)
+    ctx = VerticalContext(fonts_dir=str(FONTS_DIR), session_id="c-park", version=1)
+    out = handler.generate_draft("공원에서 즐겁게 산책하는 로빈이", ctx)
+    assert out.spec["asset_id"] == 202
+
