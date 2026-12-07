@@ -91,7 +91,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     verticals: {
       robin_4cut: {
         label: "로빈네컷",
-        description: "귀여운 파스텔 4컷 만화로 로빈이의 하루를 기록해요",
+        description: "다양한 그림 스타일의 4컷 만화로 로빈이의 하루를 기록해요",
         placeholder: "예: 오늘 놀이터에서 미끄럼틀 타다가 모래놀이하고 아이스크림 먹은 날",
         examplePrompts: [
           "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",
@@ -205,7 +205,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     verticals: {
       robin_4cut: {
         label: "Robin 4-Cut",
-        description: "Turn Robin's moments into a cozy 4-panel family comic",
+        description: "Turn Robin's moments into a 4-panel family comic in your favorite art style",
         placeholder: "e.g., Robin conquering the giant playground slide and eating ice cream",
         examplePrompts: [
           "Sleepy Robin waking up and laughing over strawberries",

@@ -17,6 +17,10 @@ DEFAULT_MEDIA_TYPES: dict[VerticalId, MediaType] = {
 }
 
 
+class NoMatchingPhotoError(ValueError):
+    """Raised when the Vault has no photo that fits the user's requested story without an awkward mismatch."""
+
+
 @dataclass(frozen=True)
 class VerticalContext:
     """Shared runtime context passed to vertical handlers."""

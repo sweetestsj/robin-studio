@@ -176,12 +176,21 @@ class RobinFourCutHandler:
 
         script = self._generator.plan_script(prompt, **plan_kwargs)
 
-        # 3. Resolve writer-selected photos (respecting relevance gate when writer returns [])
+        # 3. Resolve writer-selected photos (require >= 1 matching real Robin photo when Vault is connected)
         if script.selected_photo_indices is not None:
             chosen_photos = [
                 shortlist[i] for i in script.selected_photo_indices if 0 <= i < len(shortlist)
             ]
             real_slots = list(script.selected_slots or [])[: len(chosen_photos)]
+            if self._vault is not None and not chosen_photos:
+                from verticals.base import NoMatchingPhotoError
+
+                msg = (
+                    "No matching Robin photo was found in your Vault for this story. Please try a different story!"
+                    if language == "en"
+                    else "이 스토리에 적절한 로빈이 사진이 없어요. 다른 스토리를 입력해 주세요!"
+                )
+                raise NoMatchingPhotoError(msg)
         else:
             chosen_photos = shortlist[:default_real_count]
             real_slots = default_slots[: len(chosen_photos)]

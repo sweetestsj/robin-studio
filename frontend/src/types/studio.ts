@@ -51,7 +51,7 @@ export const VERTICALS: Record<VerticalId, VerticalMeta> = {
     id: "robin_4cut",
     label: "로빈네컷",
     emoji: "🎨",
-    description: "귀여운 파스텔 4컷 만화로 로빈이의 하루를 기록해요",
+    description: "다양한 그림 스타일의 4컷 만화로 로빈이의 하루를 기록해요",
     placeholder: "예: 오늘 놀이터에서 미끄럼틀 타다가 모래놀이하고 아이스크림 먹은 날",
     examplePrompts: [
       "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",

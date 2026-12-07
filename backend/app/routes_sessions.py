@@ -119,7 +119,13 @@ def build_sessions_router(
             version=1,
             options=payload.options,
         )
-        output = handler.generate_draft(prompt, ctx)
+        from verticals.base import NoMatchingPhotoError
+
+        try:
+            output = handler.generate_draft(prompt, ctx)
+        except NoMatchingPhotoError as exc:
+            repo.reset_session(session.id)
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         s3_key = _store_media(
             session.id, payload.vertical, 1, output.media_bytes, output.media_type
         )

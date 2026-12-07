@@ -408,18 +408,20 @@ def test_hybrid_facet_reranking_penalizes_unrelated_baekil_photo():
     assert [c.asset_id for c in ranked] == [2, 3, 1]
 
 
-def test_shortlist_relevance_gate_allows_pure_cartoon_fallback():
+def test_shortlist_relevance_gate_raises_friendly_error_when_no_photo_matches():
+    import pytest
+    from verticals.base import NoMatchingPhotoError
     from verticals.robin_4cut.clients import FourCutScript
     from verticals.vault_query import InMemoryVaultQuery, VaultCandidate
 
     class RejectingWriter(FallbackPastelGenerator):
         def __init__(self) -> None:
             self.seen_meta = None
-            self.seen_prop_refs = None
+            self.grid_calls = 0
 
-        def plan_script(self, prompt, *, real_photos=None, real_slots=None, candidate_metadata=None, max_real_photos=None):
+        def plan_script(self, prompt, *, real_photos=None, real_slots=None, candidate_metadata=None, max_real_photos=None, language="ko"):
             self.seen_meta = candidate_metadata
-            base = super().plan_script(prompt)
+            base = super().plan_script(prompt, language=language)
             return FourCutScript(
                 date_label=base.date_label,
                 captions=base.captions,
@@ -430,7 +432,7 @@ def test_shortlist_relevance_gate_allows_pure_cartoon_fallback():
             )
 
         def generate_grid_2x2(self, panel_prompts, *, prop_descriptions=None, prop_refs=None, style_id="pastel", character_continuity=None):
-            self.seen_prop_refs = prop_refs
+            self.grid_calls += 1
             return super().generate_grid_2x2(
                 panel_prompts,
                 prop_descriptions=prop_descriptions,
@@ -447,14 +449,16 @@ def test_shortlist_relevance_gate_allows_pure_cartoon_fallback():
     )
     gen = RejectingWriter()
     handler = RobinFourCutHandler(generator=gen, vault=vault, default_real_photos=1)
-    ctx = VerticalContext(fonts_dir=FONTS_DIR, session_id="s1", version=1)
-    out = handler.generate_draft("놀이터에서 즐거운 로빈이", ctx)
+    ctx_ko = VerticalContext(fonts_dir=FONTS_DIR, session_id="s1", version=1)
+    with pytest.raises(NoMatchingPhotoError, match="적절한 로빈이 사진이 없어요"):
+        handler.generate_draft("로빈이가 권투 챔피언 되는 만화", ctx_ko)
+
+    ctx_en = VerticalContext(fonts_dir=FONTS_DIR, session_id="s2", version=1, options={"language": "en"})
+    with pytest.raises(NoMatchingPhotoError, match="No matching Robin photo"):
+        handler.generate_draft("Robin becomes a boxing champion", ctx_en)
 
     assert gen.seen_meta is not None and len(gen.seen_meta) == 2
-    assert out.spec["real_asset_ids"] == []
-    assert out.spec["real_photo_slots"] == []
-    # Still passes at least 1 real photo as face reference so cartoon Robin looks like Robin
-    assert gen.seen_prop_refs is not None and len(gen.seen_prop_refs) == 1
+    assert gen.grid_calls == 0
 
 
 def test_shortlist_writer_picks_matching_candidate_and_custom_slot():
