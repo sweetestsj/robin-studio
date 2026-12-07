@@ -76,6 +76,13 @@ export interface UiStrings {
   archiveEmptyTitle: string;
   archiveEmptySub: string;
   archiveLoadErr: string;
+  gateTitle: string;
+  gateSubtitle: string;
+  gatePlaceholder: string;
+  gateSubmit: string;
+  gateSubmitting: string;
+  gateError: string;
+  logoutBtn: string;
 }
 
 export const UI_STRINGS: Record<Lang, UiStrings> = {
@@ -192,6 +199,13 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     archiveEmptyTitle: "아직 저장된 작품이 없어요 🐣",
     archiveEmptySub: "로빈네컷, 카드뉴스, 시네마틱 탭에서 첫 추억을 만들어 보세요!",
     archiveLoadErr: "보관함을 불러오지 못했어요.",
+    gateTitle: "가족 전용 공간이에요 🔒",
+    gateSubtitle: "로빈이 추억을 안전하게 지키기 위해 가족 암호를 입력해 주세요.",
+    gatePlaceholder: "가족 암호 입력",
+    gateSubmit: "입장하기",
+    gateSubmitting: "확인 중...",
+    gateError: "암호가 일치하지 않아요. 다시 확인해 주세요.",
+    logoutBtn: "잠금",
   },
   en: {
     brand: "Robin Studio",
@@ -306,5 +320,12 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     archiveEmptyTitle: "No saved creations yet 🐣",
     archiveEmptySub: "Create your first memory in 4-Cut, Card News, or Cinematic!",
     archiveLoadErr: "Failed to load archive.",
+    gateTitle: "Family-Only Space 🔒",
+    gateSubtitle: "Enter the family passcode to keep Robin's memories private.",
+    gatePlaceholder: "Enter family passcode",
+    gateSubmit: "Enter Studio",
+    gateSubmitting: "Checking...",
+    gateError: "Incorrect passcode. Please try again.",
+    logoutBtn: "Lock",
   },
 };

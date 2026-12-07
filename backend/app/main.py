@@ -26,8 +26,11 @@ def create_app(
     vertical_registry: VerticalRegistry | None = None,
     vault_query=None,
     use_in_memory: bool = False,
+    access_code: str | None = None,
 ) -> FastAPI:
     from verticals.vault_query import InMemoryVaultQuery, PostgresS3VaultQuery
+
+    from .auth import install_passcode_gate
 
     settings = get_settings()
     app = FastAPI(title=settings.app_name, version=settings.version)
@@ -37,6 +40,8 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    resolved_code = settings.access_code if access_code is None else access_code
+    install_passcode_gate(app, resolved_code)
 
     if session_repo is None:
         session_repo = (

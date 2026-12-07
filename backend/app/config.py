@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     s3_bucket: str = "robin-vault"
     fonts_dir: str = "assets/fonts"
     cors_origins: str = "http://localhost:6377"
+    access_code: str = ""
 
     # M1 Vault Worker settings
     drive_inbox_folder_id: str = ""
