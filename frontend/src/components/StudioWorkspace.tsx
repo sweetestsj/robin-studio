@@ -168,33 +168,37 @@ export function StudioWorkspace({
     }
   }
 
+  function fillNextPrompt() {
+    if (busy || vCopy.examplePrompts.length === 0) return;
+    const trimmed = prompt.trim();
+    const existingIdx = vCopy.examplePrompts.indexOf(trimmed);
+    const nextIdx = existingIdx === -1 ? 0 : (existingIdx + 1) % vCopy.examplePrompts.length;
+    setPrompt(vCopy.examplePrompts[nextIdx] ?? "");
+  }
+
+  function fillNextFeedback() {
+    if (busy || vCopy.quickFeedback.length === 0) return;
+    const trimmed = feedback.trim();
+    const existingIdx = vCopy.quickFeedback.indexOf(trimmed);
+    const nextIdx = existingIdx === -1 ? 0 : (existingIdx + 1) % vCopy.quickFeedback.length;
+    setFeedback(vCopy.quickFeedback[nextIdx] ?? "");
+  }
+
   function handlePromptKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Tab" || e.shiftKey || busy || vCopy.examplePrompts.length === 0) return;
     const trimmed = prompt.trim();
-    if (!trimmed) {
+    if (!trimmed || vCopy.examplePrompts.includes(trimmed)) {
       e.preventDefault();
-      setPrompt(vCopy.examplePrompts[0] ?? "");
-      return;
-    }
-    const existingIdx = vCopy.examplePrompts.indexOf(trimmed);
-    if (existingIdx !== -1 && vCopy.examplePrompts.length > 1) {
-      e.preventDefault();
-      setPrompt(vCopy.examplePrompts[(existingIdx + 1) % vCopy.examplePrompts.length] ?? "");
+      fillNextPrompt();
     }
   }
 
   function handleFeedbackKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key !== "Tab" || e.shiftKey || busy || vCopy.quickFeedback.length === 0) return;
     const trimmed = feedback.trim();
-    if (!trimmed) {
+    if (!trimmed || vCopy.quickFeedback.includes(trimmed)) {
       e.preventDefault();
-      setFeedback(vCopy.quickFeedback[0] ?? "");
-      return;
-    }
-    const existingIdx = vCopy.quickFeedback.indexOf(trimmed);
-    if (existingIdx !== -1 && vCopy.quickFeedback.length > 1) {
-      e.preventDefault();
-      setFeedback(vCopy.quickFeedback[(existingIdx + 1) % vCopy.quickFeedback.length] ?? "");
+      fillNextFeedback();
     }
   }
 
@@ -245,9 +249,19 @@ export function StudioWorkspace({
               </div>
             </div>
           )}
-          <label className="field-label" htmlFor={`prompt-${vertical}`}>
-            {t.promptLabel}
-          </label>
+          <div className="field-label-row">
+            <label className="field-label" htmlFor={`prompt-${vertical}`}>
+              {t.promptLabel}
+            </label>
+            <button
+              type="button"
+              className="autofill-btn"
+              disabled={busy}
+              onClick={fillNextPrompt}
+            >
+              ✨ {t.autoFillBtn}
+            </button>
+          </div>
           <textarea
             id={`prompt-${vertical}`}
             className="textarea"
@@ -375,9 +389,19 @@ export function StudioWorkspace({
           </div>
 
           <form className="card feedback-card" onSubmit={handleSendFeedback}>
-            <label className="field-label" htmlFor={`feedback-${vertical}`}>
-              {t.feedbackLabel}
-            </label>
+            <div className="field-label-row">
+              <label className="field-label" htmlFor={`feedback-${vertical}`}>
+                {t.feedbackLabel}
+              </label>
+              <button
+                type="button"
+                className="autofill-btn"
+                disabled={busy}
+                onClick={fillNextFeedback}
+              >
+                ✨ {t.autoFillBtn}
+              </button>
+            </div>
             <div className="chip-row" aria-label={t.quickFeedbackAria}>
               {vCopy.quickFeedback.map((q) => (
                 <button

@@ -52,10 +52,11 @@ export const VERTICALS: Record<VerticalId, VerticalMeta> = {
     label: "로빈네컷",
     emoji: "🎨",
     description: "다양한 그림 스타일의 4컷 만화로 로빈이의 하루를 기록해요",
-    placeholder: "예: 오늘 놀이터에서 미끄럼틀 타다가 모래놀이하고 아이스크림 먹은 날",
+    placeholder: "예: 로빈이는 먹는거를 좋아해",
     examplePrompts: [
-      "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",
+      "로빈이는 먹는거를 좋아해",
       "공원에서 비눗방울 쫓아다니며 신난 하루",
+      "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",
     ],
     quickFeedback: [
       "1번 컷 문구 수정해줘",
@@ -70,10 +71,11 @@ export const VERTICALS: Record<VerticalId, VerticalMeta> = {
     label: "카드뉴스",
     emoji: "🖼️",
     description: "보관함 사진으로 감성적인 한 장 카드뉴스를 만들어요",
-    placeholder: "예: 할머니 댁에서 수박 먹으며 함박웃음 지은 여름날",
+    placeholder: "예: 로빈이가 오늘 하루 응원해요",
     examplePrompts: [
-      "첫 두 발 자전거 성공한 기념 카드",
+      "로빈이가 오늘 하루 응원해요",
       "벚꽃 아래서 환하게 웃는 로빈이",
+      "할머니 댁에서 수박 먹으며 함박웃음 지은 여름날",
     ],
     quickFeedback: [
       "제목 문구 수정해줘",

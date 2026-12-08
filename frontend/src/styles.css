@@ -626,3 +626,29 @@ body {
   }
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.autofill-btn {
+  border: 1px solid var(--border);
+  background: var(--pink-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.autofill-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+
