@@ -85,6 +85,7 @@ export interface UiStrings {
   logoutBtn: string;
   progressStages: Record<VerticalId, readonly string[]>;
   progressFeedback: readonly string[];
+  autoFillBtn: string;
 }
 
 export const UI_STRINGS: Record<Lang, UiStrings> = {
@@ -101,10 +102,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       robin_4cut: {
         label: "로빈네컷",
         description: "다양한 그림 스타일의 4컷 만화로 로빈이의 하루를 기록해요",
-        placeholder: "예: 오늘 놀이터에서 미끄럼틀 타다가 모래놀이하고 아이스크림 먹은 날",
+        placeholder: "예: 로빈이는 먹는거를 좋아해",
         examplePrompts: [
-          "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",
+          "로빈이는 먹는거를 좋아해",
           "공원에서 비눗방울 쫓아다니며 신난 하루",
+          "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",
         ],
         quickFeedback: [
           "1번 컷 문구 수정해줘",
@@ -117,10 +119,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       card_news: {
         label: "카드뉴스",
         description: "보관함 사진으로 감성적인 한 장 카드뉴스를 만들어요",
-        placeholder: "예: 할머니 댁에서 수박 먹으며 함박웃음 지은 여름날",
+        placeholder: "예: 로빈이가 오늘 하루 응원해요",
         examplePrompts: [
-          "첫 두 발 자전거 성공한 기념 카드",
+          "로빈이가 오늘 하루 응원해요",
           "벚꽃 아래서 환하게 웃는 로빈이",
+          "할머니 댁에서 수박 먹으며 함박웃음 지은 여름날",
         ],
         quickFeedback: [
           "제목 문구 수정해줘",
@@ -231,6 +234,7 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       "새로운 버전을 정성껏 적용하고 있어요",
       "완성된 결과물을 깔끔하게 조립하고 있어요",
     ],
+    autoFillBtn: "추천 입력",
   },
   en: {
     brand: "Robin Studio",
@@ -245,10 +249,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       robin_4cut: {
         label: "Robin 4-Cut",
         description: "Turn Robin's moments into a 4-panel family comic in your favorite art style",
-        placeholder: "e.g., Robin conquering the giant playground slide and eating ice cream",
+        placeholder: "e.g., Robin loves eating yummy food",
         examplePrompts: [
-          "Sleepy Robin waking up and laughing over strawberries",
+          "Robin loves eating yummy food",
           "Robin chasing soap bubbles at the sunny park",
+          "Sleepy Robin waking up and laughing over strawberries",
         ],
         quickFeedback: [
           "Edit panel 1 caption",
@@ -261,10 +266,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       card_news: {
         label: "Card News",
         description: "Create a heartwarming editorial photo card from your Vault",
-        placeholder: "e.g., Summer day eating watermelon with a giant smile",
+        placeholder: "e.g., Robin is cheering you on today",
         examplePrompts: [
-          "Celebrating Robin's first bike ride",
+          "Robin is cheering you on today",
           "Robin smiling brightly under cherry blossoms",
+          "Summer day eating watermelon with a giant smile",
         ],
         quickFeedback: [
           "Edit title text",
@@ -375,5 +381,6 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       "Applying changes to create the new version",
       "Finishing and compositing the updated result",
     ],
+    autoFillBtn: "Auto-fill",
   },
 };
