@@ -10,6 +10,7 @@ import {
   VerticalId,
 } from "../types/studio";
 import { downloadAsset, shareAsset } from "../utils/share";
+import { GenerationProgress } from "./GenerationProgress";
 
 interface StudioWorkspaceProps {
   vertical: VerticalId;
@@ -277,6 +278,7 @@ export function StudioWorkspace({
           >
             {busy ? t.generateBusy : t.generateIdle}
           </button>
+          {busy && <GenerationProgress vertical={vertical} lang={lang} mode="draft" />}
         </form>
       ) : (
         <div className="iteration-stack">
@@ -408,6 +410,7 @@ export function StudioWorkspace({
                 {busy ? t.feedbackSubmitBusy : t.feedbackSubmitIdle}
               </button>
             </div>
+            {busy && <GenerationProgress vertical={vertical} lang={lang} mode="feedback" />}
           </form>
         </div>
       )}

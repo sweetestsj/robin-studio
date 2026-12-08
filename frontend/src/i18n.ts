@@ -83,6 +83,8 @@ export interface UiStrings {
   gateSubmitting: string;
   gateError: string;
   logoutBtn: string;
+  progressStages: Record<VerticalId, readonly string[]>;
+  progressFeedback: readonly string[];
 }
 
 export const UI_STRINGS: Record<Lang, UiStrings> = {
@@ -206,6 +208,29 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     gateSubmitting: "확인 중...",
     gateError: "암호가 일치하지 않아요. 다시 확인해 주세요.",
     logoutBtn: "잠금",
+    progressStages: {
+      robin_4cut: [
+        "보관함에서 스토리에 어울리는 로빈이 사진을 찾고 있어요",
+        "재미있는 4컷 스토리와 대사를 구상하고 있어요",
+        "선택한 스타일로 4컷 만화를 정성껏 그리고 있어요",
+        "로빈이 사진과 손글씨 자막을 깔끔하게 마무리하고 있어요",
+      ],
+      card_news: [
+        "주제에 딱 맞는 로빈이 사진을 고르고 있어요",
+        "사진에 어울리는 감성 문구를 쓰고 있어요",
+        "깔끔한 카드뉴스로 마무리하고 있어요",
+      ],
+      cinematic: [
+        "테마에 맞는 베스트 사진 5장을 고르고 있어요",
+        "분위기에 어울리는 배경음악을 매칭하고 있어요",
+        "부드러운 전환과 줌 효과로 영상을 만들고 있어요",
+      ],
+    },
+    progressFeedback: [
+      "요청하신 수정 사항을 확인하고 있어요",
+      "새로운 버전을 정성껏 적용하고 있어요",
+      "완성된 결과물을 깔끔하게 조립하고 있어요",
+    ],
   },
   en: {
     brand: "Robin Studio",
@@ -327,5 +352,28 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     gateSubmitting: "Checking...",
     gateError: "Incorrect passcode. Please try again.",
     logoutBtn: "Lock",
+    progressStages: {
+      robin_4cut: [
+        "Finding matching Robin photos in your Vault",
+        "Writing a tight 4-panel story & captions",
+        "Illustrating the comic panels in your chosen style",
+        "Compositing Robin's photo & captions together",
+      ],
+      card_news: [
+        "Picking the best-matching Robin photo from your Vault",
+        "Writing heartwarming copy for the photo",
+        "Compositing your 1080×1350 photo card",
+      ],
+      cinematic: [
+        "Selecting the best 5 matching photos from your Vault",
+        "Matching a cozy soundtrack to the mood",
+        "Rendering smooth Ken Burns & crossfade video",
+      ],
+    },
+    progressFeedback: [
+      "Analyzing your requested tweak",
+      "Applying changes to create the new version",
+      "Finishing and compositing the updated result",
+    ],
   },
 };
