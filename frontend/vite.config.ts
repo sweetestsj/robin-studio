@@ -10,6 +10,10 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 6377,
       allowedHosts: [".ts.net"],
+      watch: {
+        usePolling: env.CHOKIDAR_USEPOLLING === "true",
+        interval: 500,
+      },
       proxy: {
         "/api": {
           target: proxyTarget,

@@ -1,6 +1,7 @@
 services:
   postgres:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: robin
       POSTGRES_PASSWORD: robin
@@ -16,6 +17,7 @@ services:
 
   minio:
     image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
     user: "0:0"
     command: server /data --console-address ":9001"
     environment:
@@ -27,6 +29,8 @@ services:
 
   backend:
     build: ./backend
+    restart: unless-stopped
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     environment:
       ROBIN_DATABASE_URL: postgresql://robin:robin@postgres:5432/robin
       ROBIN_S3_ENDPOINT_URL: http://minio:9000
@@ -44,15 +48,20 @@ services:
       minio:
         condition: service_started
     volumes:
+      - ./backend/app:/app/app
+      - ./backend/verticals:/app/verticals
+      - ./backend/worker:/app/worker
       - ./backend/data:/app/data
     ports: ["6378:8000"]
 
   frontend:
     image: node:22-alpine
+    restart: unless-stopped
     working_dir: /app
     environment:
       VITE_PROXY_TARGET: http://backend:8000
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+      CHOKIDAR_USEPOLLING: "true"
+    command: sh -c "[ -d node_modules ] || npm ci; npm run dev -- --host 0.0.0.0"
     volumes:
       - ./frontend:/app
     ports: ["6377:6377"]
