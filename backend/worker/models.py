@@ -36,6 +36,7 @@ class VisionResult:
     age_label: str | None = None
     face_bbox: dict[str, float] | None = None
     eyes_open_score: float = 1.0
+    caption: str = ""
 
 
 @dataclass

@@ -22,6 +22,10 @@ _REAL_PHOTO_SLOTS: dict[int, tuple[int, ...]] = {
     3: (0, 1, 3),     # Panels 1, 2, 4: 3 real photos + 1 cartoon story bridge
 }
 _PHOTO_COUNT_RE = re.compile(r"사진\s*([1-3])\s*장")
+_KEEP_PHOTO_RE = re.compile(
+    r"사진\S*\s*(?:그대로|유지)|만화만\s*다시|스토리만\s*다시|keep\s+photo|redo\s+(?:comic|story)",
+    re.IGNORECASE,
+)
 
 
 def _encode_panel(img: Image.Image) -> str:
@@ -195,8 +199,15 @@ class RobinFourCutHandler:
             chosen_photos = shortlist[:default_real_count]
             real_slots = default_slots[: len(chosen_photos)]
 
-        # Always keep at least 1 real photo as face/age reference for cartoon panels even on pure-cartoon fallback
-        ref_source = chosen_photos or shortlist[:1]
+        # Pair chosen real photo with a second crisp face-anchor photo (preferring face_bbox present) for strong likeness
+        chosen_ids = {int(p["asset_id"]) for p in chosen_photos}
+        anchor_candidates = [p for p in shortlist if int(p["asset_id"]) not in chosen_ids]
+        anchor_candidates.sort(key=lambda p: 0 if p.get("face_bbox") else 1)
+        ref_source = list(chosen_photos)
+        if len(ref_source) < 2 and anchor_candidates:
+            ref_source.append(anchor_candidates[0])
+        if not ref_source and shortlist:
+            ref_source = shortlist[:1]
         ref_jpegs = [p["ref_jpeg"] for p in ref_source[:2]]
         ref_tags = list(dict.fromkeys(t for p in chosen_photos for t in p["tags"]))[:6]
 
@@ -371,12 +382,58 @@ class RobinFourCutHandler:
                 spec["regen_count"] = int(spec.get("regen_count", 0)) + 1
             return self._render(spec, context)
 
+        # Keep-photo redo: keep existing real Robin photo(s), rewrite story & redraw cartoon panels around them!
+        if _KEEP_PHOTO_RE.search(feedback) and spec.get("real_photo_slots"):
+            import inspect
+
+            kept_slots = [s for s in spec.get("real_photo_slots", []) if 0 <= int(s) < 4]
+            old_panels = [_decode_panel(b) for b in spec["panels_b64"]]
+            kept_jpegs: list[bytes] = []
+            for slot_idx in kept_slots:
+                buf = io.BytesIO()
+                old_panels[slot_idx].save(buf, format="JPEG", quality=85)
+                kept_jpegs.append(buf.getvalue())
+
+            language = str(spec.get("language", "ko"))
+            plan_kwargs: dict[str, Any] = {
+                "real_photos": kept_jpegs or None,
+                "real_slots": kept_slots or None,
+            }
+            sig = inspect.signature(self._generator.plan_script)
+            if "language" in sig.parameters or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+            ):
+                plan_kwargs["language"] = language
+
+            script = self._generator.plan_script(f"{prompt} ({feedback})", **plan_kwargs)
+            active_style = requested_style or current_style
+            grid_bytes = self._generator.generate_grid_2x2(
+                script.panel_prompts,
+                prop_refs=kept_jpegs[:2] or None,
+                style_id=active_style,
+                character_continuity=script.character_continuity or None,
+            )
+            new_panels = split_2x2_grid(grid_bytes)
+            for slot_idx in kept_slots:
+                new_panels[slot_idx] = old_panels[slot_idx]
+            spec["captions"] = list(script.captions)
+            spec["panel_prompts"] = list(script.panel_prompts)
+            spec["character_continuity"] = script.character_continuity
+            spec["panels_b64"] = [_encode_panel(p) for p in new_panels]
+            spec["style"] = active_style
+            spec["style_label"] = get_style_preset(active_style).label_ko
+            spec["regen_count"] = int(spec.get("regen_count", 0)) + 1
+            return self._render(spec, context)
+
         # regen_all or other full visual change
         fresh_ctx = VerticalContext(
             fonts_dir=context.fonts_dir,
             session_id=context.session_id,
             version=context.version,
-            options={"style": requested_style or current_style},
+            options={
+                "style": requested_style or current_style,
+                "language": spec.get("language", "ko"),
+            },
         )
         fresh = self.generate_draft(f"{prompt} ({feedback})", fresh_ctx)
         if decision.layout:

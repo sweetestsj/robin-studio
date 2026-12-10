@@ -225,9 +225,16 @@ class GeminiFourCutGenerator:
         max_pick = max(1, min(3, max_real_photos or len(slots) or 1))
         is_en = language == "en"
         caption_lang_spec = (
-            "array of 4 short, heartwarming English handwritten captions (<= 28 chars each, natural cute spoken English)"
+            "array of 4 punchy, witty, heartwarming English handwritten captions (<= 28 chars each, natural spoken diary/comic voice; NEVER use bland clichés like 'Happy day!' or 'So cute!')"
             if is_en
-            else "array of 4 short, heartwarming Korean handwritten captions (<= 18 chars each, natural spoken Korean)"
+            else "array of 4 punchy, witty, heartwarming Korean handwritten captions (<= 18 chars each, natural spoken 인스타툰/육아일기 tone; NEVER use bland clichés like '오늘도 행복한 로빈이' or '즐거운 하루!')"
+        )
+        beat_craft_rules = (
+            "COMEDY & STORYTELLING CRAFT (기-승-전-결):\n"
+            "- Panel 1 (기 Setup): Clear cute goal/desire in a wide or medium establishing shot.\n"
+            "- Panel 2 (승 Escalation): Exaggerated cute effort or intense focus in a dynamic close-up.\n"
+            "- Panel 3 (전 Twist/Climax): Unexpected funny turn, dramatic buildup, or adorable overreaction.\n"
+            "- Panel 4 (결 Payoff): Punchline that reframes the ACTUAL expression & moment in the real photo!\n"
         )
 
         if shortlist_mode and real_photos and candidate_metadata:
@@ -244,7 +251,7 @@ class GeminiFourCutGenerator:
                 f"\nCANDIDATE REAL PHOTOS OF ROBIN (attached in order 1..{len(real_photos)}):\n"
                 f"{catalog_text}\n\n"
                 "CRITICAL STORYTELLING & RELEVANCE GATE RULES:\n"
-                "1. TIGHT STORY FIRST: All 4 panels (기-승-전-결) MUST form ONE tight, coherent story strictly about the user's request. "
+                "1. TIGHT STORY FIRST: All 4 panels (기-승-전-결) MUST form ONE tight, hilarious/heartwarming story strictly about the user's request. "
                 "NEVER derail or pivot the story to match an unrelated photo (e.g., never switch a playground story into a 100-day party!).\n"
                 f"2. SELECT ONLY RELEVANT PHOTO(S): Inspect each attached candidate photo. Pick up to {max_pick} candidate(s) whose "
                 "location, objects, or emotion genuinely fit the user's story.\n"
@@ -253,11 +260,9 @@ class GeminiFourCutGenerator:
                 "with a simple or neutral background MAY be picked as a punchline/reaction panel ONLY if it blends seamlessly into the story.\n"
                 "   - NO MATCHING PHOTO: If NONE of the candidates fit the story without an awkward mismatch, return "
                 '"selected_photo_indices": [] and "selected_slots": [] so the app can politely inform the user to try another story instead of forcing an off-topic photo!\n'
-                "3. PLACEMENT & GROUNDING: If you pick candidate(s), assign each to the panel slot (1..4) where it fits most naturally "
-                "(often panel 4 for a heartwarming payoff, or panel 2/4 for 2 photos). Write truthful Korean captions for chosen photo panels "
-                "that STILL stay 100% inside the story arc, and invent completely new, dynamic cartoon scenes for all other panels.\n"
-                "4. CHARACTER CONTINUITY: Observe Robin's actual age (infant/baby vs toddler), hairstyle, and clothing from the attached photos "
-                "and keep Robin's EXACT SAME age, hairstyle, and a single consistent outfit across EVERY cartoon panel.\n"
+                f"3. {beat_craft_rules}"
+                "4. OUTFIT & AGE BRIDGE: Inspect the chosen real photo carefully! Describe Robin's EXACT real age (e.g., '6-month-old baby' vs '18-month-old toddler' — NEVER age up a baby!), "
+                "exact hairstyle, exact outfit/bib/hat, and dominant color palette in `character_continuity` and keep them 100% IDENTICAL across every cartoon panel so the real-photo reveal feels seamless.\n"
             )
             json_extra = (
                 '- "selected_photo_indices": array of 1-based candidate numbers chosen (0 to '
@@ -268,26 +273,26 @@ class GeminiFourCutGenerator:
             photo_guidance = (
                 f"\nCRITICAL STORYTELLING RULE: The {len(real_photos)} attached real photo(s) of Robin (로빈) "
                 f"will be placed DIRECTLY into panel(s) {slots} as the real-life payoff/punchline.\n"
-                "1. Observe Robin's ACTUAL age (infant/baby vs toddler), hairstyle, clothing, and real situation in the attached photo(s).\n"
-                f"2. For real-photo panel(s) {slots}, write witty, heartwarming Korean captions that truthfully match what is visible in the photo.\n"
-                f"3. For the CARTOON panels (all panels NOT in {slots}), invent COMPLETELY NEW, funny/cute story moments (기-승-전) "
-                "with varied camera angles (e.g., exaggerated close-up, funny anticipation, playful setup) that build up to the real photo payoff! "
-                "NEVER describe a cartoon panel that merely repeats or traces the same scene/pose as the real photo.\n"
-                "4. Keep Robin's EXACT SAME age, hairstyle, and outfit across EVERY cartoon panel.\n"
+                f"1. {beat_craft_rules}"
+                "2. OUTFIT & AGE BRIDGE: Observe Robin's EXACT real age (infant/baby vs toddler — NEVER age up a baby!), hairstyle, exact clothing/bib/hat, and dominant colors in the attached photo(s) and keep them 100% identical across every cartoon panel.\n"
+                f"3. For real-photo panel(s) {slots}, write a witty punchline caption that truthfully reframes what is visible in the photo.\n"
+                f"4. For the CARTOON panels (all panels NOT in {slots}), invent COMPLETELY NEW, funny/cute story moments "
+                "with varied camera angles (wide setup, dramatic close-up, comedic twist) that build up to the real photo payoff! "
+                "NEVER describe a cartoon panel that repeats or traces the same scene/pose as the real photo.\n"
             )
             json_extra = ""
         else:
-            photo_guidance = ""
+            photo_guidance = f"\n{beat_craft_rules}"
             json_extra = ""
 
         instruction = (
-            "You are planning a warm, cute, cohesive Korean 4-cut family comic (기승전결) about a child named 로빈 (Robin). "
+            "You are planning a witty, heartwarming, cohesive 4-cut family comic (기승전결) about a child named 로빈 (Robin). "
             f"{photo_guidance}"
             "Return ONLY valid JSON with:\n"
             f"{json_extra}"
-            '- "character_continuity": concise English description of Robin\'s exact age, hairstyle, and single consistent outfit to keep identical across all panels\n'
+            '- "character_continuity": concise English description of Robin\'s EXACT observed age (months/years), hairstyle, exact outfit/accessories, and color palette from the chosen photo to keep 100% identical across all panels\n'
             f'- "captions": {caption_lang_spec}\n'
-            '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles, consistent outfit & age)\n'
+            '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles, varied camera angles, locked outfit & exact age)\n'
             f"User request: {prompt}"
         )
 

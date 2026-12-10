@@ -87,8 +87,8 @@ STYLE_PRESETS: dict[str, StylePreset] = {
 DEFAULT_STYLE_ID = "pastel"
 
 ROBIN_CHARACTER_SHEET = (
-    "Character Sheet — Robin (로빈): adorable Korean toddler with soft round cheeks, "
-    "expressive sparkling dark-brown eyes, cheerful rosy blush, consistent face and proportions across all panels."
+    "Character Sheet — Robin (로빈): adorable Korean baby/child with soft round cheeks, "
+    "expressive sparkling dark-brown eyes, cheerful rosy blush, and 100% consistent real age, face, and proportions across all panels."
 )
 
 NO_TEXT_GUARDRAIL = (
@@ -99,10 +99,12 @@ NO_TEXT_GUARDRAIL = (
 )
 
 REFERENCE_PHOTO_INSTRUCTION = (
-    "IMPORTANT CHARACTER REFERENCE: Use the attached real photo(s) ONLY for the child's (로빈 / Robin) "
-    "actual face, age, hairstyle, and likeness. NEVER trace, copy, or recreate the exact pose, framing, "
-    "or background of the reference photo inside the cartoon panels — draw completely fresh, expressive, "
-    "varied-angle story scenes (wide shot, comedic close-up, dynamic action) in the requested illustration style."
+    "IMPORTANT CHARACTER & OUTFIT BRIDGE: Use the attached real photo(s) of Robin (로빈) as the strict "
+    "identity anchor for Robin's EXACT real age (NEVER age up an infant into an older kid!), face shape, "
+    "hairstyle, and clothing/color palette so the cartoon panels flow seamlessly into the real-photo finale. "
+    "NEVER trace, copy, or recreate the exact pose, camera framing, or background of the reference photo inside "
+    "the cartoon panels — draw completely fresh, expressive, varied-angle story scenes (wide setup, dramatic close-up, "
+    "comedic twist) with rich facial expressions and crisp composition."
 )
 
 
