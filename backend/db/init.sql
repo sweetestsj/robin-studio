@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS vault_assets (
     mood TEXT,
     age_label TEXT,
     face_bbox JSONB,
+    caption TEXT,
     embedding vector(768),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -23,6 +24,7 @@ ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS tags JSONB NOT NULL DEFAULT '[
 ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS embedding vector(768);
 ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS phash TEXT;
 ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS face_bbox JSONB;
+ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS caption TEXT;
 CREATE INDEX IF NOT EXISTS idx_vault_assets_phash ON vault_assets (phash);
 CREATE INDEX IF NOT EXISTS idx_vault_assets_taken_at ON vault_assets (taken_at);
 CREATE INDEX IF NOT EXISTS idx_vault_assets_source_type ON vault_assets (source_type);

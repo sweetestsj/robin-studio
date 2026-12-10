@@ -113,6 +113,7 @@ class VaultSyncWorker:
                     age_label=winner.vision.age_label,
                     face_bbox=winner.vision.face_bbox,
                     embedding=winner.embedding or [],
+                    caption=winner.vision.caption or None,
                 )
                 self._repo.save_asset(record)
                 report.winners_stored += 1
@@ -252,6 +253,7 @@ class VaultSyncWorker:
                     age_label=vision.age_label,
                     face_bbox=vision.face_bbox,
                     embedding=embedding,
+                    caption=vision.caption or None,
                 )
                 self._repo.save_asset(record)
                 report.videos_indexed += 1

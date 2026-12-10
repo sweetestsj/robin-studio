@@ -26,6 +26,7 @@ class VaultCandidate:
     age_label: str | None = None
     face_bbox: dict[str, float] | None = None
     image_bytes: bytes | None = None
+    caption: str | None = None
 
 
 class VaultQuery(Protocol):
@@ -134,7 +135,9 @@ def filter_negated_candidates(
         return candidates
     filtered: list[VaultCandidate] = []
     for cand in candidates:
-        haystack = " ".join([*(t.lower() for t in cand.tags), (cand.mood or "").lower()])
+        haystack = " ".join(
+            [*(t.lower() for t in cand.tags), (cand.mood or "").lower(), (cand.caption or "").lower()]
+        )
         if any(term in haystack for term in negative_terms):
             continue
         filtered.append(cand)
@@ -298,6 +301,7 @@ def score_candidate_hybrid(
             *(t.lower() for t in candidate.tags),
             (candidate.mood or "").lower(),
             (candidate.age_label or "").lower(),
+            (candidate.caption or "").lower(),
         ]
     )
 
@@ -347,7 +351,10 @@ def rerank_candidates_hybrid(
             c
             for c in filtered
             if not any(
-                tag in " ".join([*(t.lower() for t in c.tags), (c.mood or "").lower()])
+                tag
+                in " ".join(
+                    [*(t.lower() for t in c.tags), (c.mood or "").lower(), (c.caption or "").lower()]
+                )
                 for tag in _CEREMONIAL_EVENT_TAGS
             )
         ]
@@ -424,6 +431,7 @@ class PostgresS3VaultQuery:
         self._database_url = database_url
         self._bucket = s3_bucket
         self._embed_fn = embed_fn
+        self._schema_checked = False
         self._s3 = boto3.client(
             "s3",
             endpoint_url=s3_endpoint_url,
@@ -447,6 +455,7 @@ class PostgresS3VaultQuery:
             mood=row[5],
             age_label=row[6],
             face_bbox=face_bbox,
+            caption=str(row[9]) if len(row) > 9 and row[9] else None,
         )
 
     def search(
@@ -470,10 +479,14 @@ class PostgresS3VaultQuery:
 
         with psycopg.connect(self._database_url) as conn:
             with conn.cursor() as cur:
+                if not self._schema_checked:
+                    cur.execute("ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS caption TEXT")
+                    conn.commit()
+                    self._schema_checked = True
                 if vec_literal:
                     cur.execute(
                         """
-                        SELECT id, drive_file_id, s3_key, source_type, tags, mood, age_label, face_bbox, taken_at
+                        SELECT id, drive_file_id, s3_key, source_type, tags, mood, age_label, face_bbox, taken_at, caption
                         FROM vault_assets
                         WHERE (%s::bigint[] IS NULL OR NOT (id = ANY(%s::bigint[])))
                           AND embedding IS NOT NULL
@@ -485,7 +498,7 @@ class PostgresS3VaultQuery:
                 else:
                     cur.execute(
                         """
-                        SELECT id, drive_file_id, s3_key, source_type, tags, mood, age_label, face_bbox, taken_at
+                        SELECT id, drive_file_id, s3_key, source_type, tags, mood, age_label, face_bbox, taken_at, caption
                         FROM vault_assets
                         WHERE (%s::bigint[] IS NULL OR NOT (id = ANY(%s::bigint[])))
                         ORDER BY taken_at DESC NULLS LAST, id DESC

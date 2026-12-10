@@ -334,6 +334,12 @@ class PostgresVaultRepository:
 
     def __init__(self, database_url: str) -> None:
         self._database_url = database_url
+        self._schema_checked = False
+
+    def _ensure_caption_column(self, cur) -> None:
+        if not self._schema_checked:
+            cur.execute("ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS caption TEXT")
+            self._schema_checked = True
 
     @staticmethod
     def _vector_literal(embedding: list[float]) -> str:
@@ -358,17 +364,18 @@ class PostgresVaultRepository:
         vec = self._vector_literal(asset.embedding)
         with psycopg.connect(self._database_url) as conn:
             with conn.cursor() as cur:
+                self._ensure_caption_column(cur)
                 cur.execute(
                     """
                     INSERT INTO vault_assets (
                         drive_file_id, s3_key, source_type, taken_at,
                         width, height, phash, sharpness,
-                        tags, mood, age_label, face_bbox, embedding
+                        tags, mood, age_label, face_bbox, caption, embedding
                     )
                     VALUES (
                         %s, %s, %s, %s,
                         %s, %s, %s, %s,
-                        %s::jsonb, %s, %s, %s::jsonb, %s::vector
+                        %s::jsonb, %s, %s, %s::jsonb, %s, %s::vector
                     )
                     ON CONFLICT (drive_file_id) DO UPDATE SET
                         s3_key = EXCLUDED.s3_key,
@@ -382,6 +389,7 @@ class PostgresVaultRepository:
                         mood = EXCLUDED.mood,
                         age_label = EXCLUDED.age_label,
                         face_bbox = EXCLUDED.face_bbox,
+                        caption = EXCLUDED.caption,
                         embedding = EXCLUDED.embedding
                     RETURNING id
                     """,
@@ -398,6 +406,7 @@ class PostgresVaultRepository:
                         asset.mood,
                         asset.age_label,
                         json.dumps(asset.face_bbox) if asset.face_bbox is not None else None,
+                        asset.caption,
                         vec,
                     ),
                 )
