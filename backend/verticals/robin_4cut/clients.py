@@ -4,7 +4,7 @@ from __future__ import annotations
 import base64
 import io
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Protocol
 
@@ -16,7 +16,7 @@ from .character_sheet import build_2x2_grid_prompt, build_single_panel_prompt
 
 @dataclass(frozen=True)
 class FourCutScript:
-    """4-panel Korean captions, English text-free visual prompts, and observed character continuity."""
+    """4-panel Korean captions, English text-free visual prompts, optional speech bubbles, and observed character continuity."""
 
     date_label: str
     captions: list[str]
@@ -24,6 +24,7 @@ class FourCutScript:
     character_continuity: str = ""
     selected_photo_indices: list[int] | None = None
     selected_slots: list[int] | None = None
+    bubbles: list[str] = field(default_factory=lambda: ["", "", "", ""])
 
 
 class FourCutGenerator(Protocol):
@@ -247,27 +248,32 @@ class GeminiFourCutGenerator:
                     f"  - Candidate {idx}: tags={tags}, mood={mood}, date={taken}"
                 )
             catalog_text = "\n".join(catalog_lines)
+            auto_count_hint = (
+                f"Pick 1 or 2 (up to {max_pick}) distinct candidate(s) that genuinely fit different beats of the story "
+                "(e.g., 2 real photos in slots [2, 4] when 2 distinct candidates strongly match the theme, or 1 real photo in slot [4] when only 1 fits cleanly)."
+                if max_pick >= 2
+                else f"Pick up to {max_pick} candidate(s) whose location, objects, or emotion genuinely fit the user's story."
+            )
             photo_guidance = (
                 f"\nCANDIDATE REAL PHOTOS OF ROBIN (attached in order 1..{len(real_photos)}):\n"
                 f"{catalog_text}\n\n"
                 "CRITICAL STORYTELLING & RELEVANCE GATE RULES:\n"
                 "1. TIGHT STORY FIRST: All 4 panels (기-승-전-결) MUST form ONE tight, hilarious/heartwarming story strictly about the user's request. "
                 "NEVER derail or pivot the story to match an unrelated photo (e.g., never switch a playground story into a 100-day party!).\n"
-                f"2. SELECT ONLY RELEVANT PHOTO(S): Inspect each attached candidate photo. Pick up to {max_pick} candidate(s) whose "
-                "location, objects, or emotion genuinely fit the user's story.\n"
+                f"2. SELECT ONLY RELEVANT PHOTO(S): Inspect each attached candidate photo. {auto_count_hint}\n"
                 "   - REJECT any photo with a clashing setting or event (e.g., a 100-day/백일 banquet table during a playground or outdoor story).\n"
                 "   - REACTION MATCH (Option A): If no photo matches the exact location, a close-up smiling/laughing/expressive photo of Robin "
                 "with a simple or neutral background MAY be picked as a punchline/reaction panel ONLY if it blends seamlessly into the story.\n"
                 "   - NO MATCHING PHOTO: If NONE of the candidates fit the story without an awkward mismatch, return "
                 '"selected_photo_indices": [] and "selected_slots": [] so the app can politely inform the user to try another story instead of forcing an off-topic photo!\n'
                 f"3. {beat_craft_rules}"
-                "4. OUTFIT & AGE BRIDGE: Inspect the chosen real photo carefully! Describe Robin's EXACT real age (e.g., '6-month-old baby' vs '18-month-old toddler' — NEVER age up a baby!), "
+                "4. OUTFIT & AGE BRIDGE: Inspect the chosen real photo(s) carefully! Describe Robin's EXACT real age (e.g., '6-month-old baby' vs '18-month-old toddler' — NEVER age up a baby!), "
                 "exact hairstyle, exact outfit/bib/hat, and dominant color palette in `character_continuity` and keep them 100% IDENTICAL across every cartoon panel so the real-photo reveal feels seamless.\n"
             )
             json_extra = (
                 '- "selected_photo_indices": array of 1-based candidate numbers chosen (0 to '
-                f"{max_pick} items, e.g. [2] or [])\n"
-                '- "selected_slots": array of 1-based panel numbers (1..4) matching selected_photo_indices length (e.g. [4] or [])\n'
+                f"{max_pick} items, e.g. [2], [1, 3], or [])\n"
+                '- "selected_slots": array of 1-based panel numbers (1..4) matching selected_photo_indices length (e.g. [4], [2, 4], or [])\n'
             )
         elif real_photos and slots:
             photo_guidance = (
@@ -285,6 +291,12 @@ class GeminiFourCutGenerator:
             photo_guidance = f"\n{beat_craft_rules}"
             json_extra = ""
 
+        bubble_lang_spec = (
+            'array of 4 strings ("" for panels without a bubble, or a tiny 1–3 word English exclamation <= 12 chars like "Yum!", "Aha!", "Yay!" on 0, 1, or 2 panels—cartoon OR real photo—ONLY where a speech bubble genuinely enhances the comic; leave all "" if none needed)'
+            if is_en
+            else 'array of 4 strings ("" for panels without a bubble, or a short 2–7 char Korean exclamation/dialogue like "냠냠!", "에잇!", "성공!" on 0, 1, or 2 panels—cartoon OR real photo—ONLY where a speech bubble genuinely enhances the comic; leave all "" if none needed)'
+        )
+
         instruction = (
             "You are planning a witty, heartwarming, cohesive 4-cut family comic (기승전결) about a child named 로빈 (Robin). "
             f"{photo_guidance}"
@@ -292,7 +304,8 @@ class GeminiFourCutGenerator:
             f"{json_extra}"
             '- "character_continuity": concise English description of Robin\'s EXACT observed age (months/years), hairstyle, exact outfit/accessories, and color palette from the chosen photo to keep 100% identical across all panels\n'
             f'- "captions": {caption_lang_spec}\n'
-            '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles, varied camera angles, locked outfit & exact age)\n'
+            f'- "bubbles": {bubble_lang_spec}\n'
+            '- "panel_prompts": array of 4 English visual scene descriptions (NO text/speech bubbles drawn inside the art, varied camera angles, locked outfit & exact age)\n'
             f"User request: {prompt}"
         )
 
@@ -321,10 +334,14 @@ class GeminiFourCutGenerator:
         if isinstance(parsed, list):
             parsed = parsed[0] if parsed and isinstance(parsed[0], dict) else {}
         captions = [str(c).strip() for c in parsed.get("captions", [])][:4]
+        raw_bubbles = parsed.get("bubbles") or []
+        bubbles = [str(b).strip()[:14] if b else "" for b in raw_bubbles][:4]
         panel_prompts = [str(p).strip() for p in parsed.get("panel_prompts", [])][:4]
         continuity = str(parsed.get("character_continuity", "")).strip()
         while len(captions) < 4:
             captions.append("행복한 로빈이")
+        while len(bubbles) < 4:
+            bubbles.append("")
         while len(panel_prompts) < 4:
             panel_prompts.append(f"Robin smiling warmly during {prompt}")
 
@@ -352,7 +369,6 @@ class GeminiFourCutGenerator:
                     continue
                 if 0 <= slot0 < 4 and slot0 not in clean_slots:
                     clean_slots.append(slot0)
-            # Default slot assignment if model gave indices without enough valid slots
             fallback_slots = [3, 1, 0, 2]
             for fs in fallback_slots:
                 if len(clean_slots) >= len(clean_indices):
@@ -369,6 +385,7 @@ class GeminiFourCutGenerator:
             character_continuity=continuity,
             selected_photo_indices=selected_photo_indices,
             selected_slots=selected_slots,
+            bubbles=bubbles,
         )
 
     def _call_image_model(self, prompt_text: str, prop_refs: list[bytes] | None) -> bytes:

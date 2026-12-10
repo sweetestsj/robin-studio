@@ -44,15 +44,46 @@ def _face_aware_panel(
     face_bbox: dict[str, float] | None = None,
     size: tuple[int, int] = (540, 540),
 ) -> Image.Image:
-    """Crop a real Vault photo to a square panel centered on Robin's face when available."""
-    centering = (0.5, 0.42)
-    if face_bbox:
-        cx = float(face_bbox.get("x", 0.5)) + float(face_bbox.get("w", 0.0)) / 2.0
-        cy = float(face_bbox.get("y", 0.4)) + float(face_bbox.get("h", 0.0)) / 2.0
-        centering = (min(max(cx, 0.15), 0.85), min(max(cy, 0.15), 0.85))
+    """Crop a real Vault photo to a panel with generous headroom so Robin's face is never clipped."""
     with Image.open(io.BytesIO(raw_bytes)) as img:
         rgb = ImageOps.exif_transpose(img).convert("RGB")
-        return ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS, centering=centering)
+        w, h = rgb.size
+        if not face_bbox:
+            # Slightly high default centering (0.30) avoids cutting off heads in portrait shots
+            return ImageOps.fit(rgb, size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.30))
+
+        fx = max(0.0, min(1.0, float(face_bbox.get("x", 0.35))))
+        fy = max(0.0, min(1.0, float(face_bbox.get("y", 0.25))))
+        fw = max(0.05, min(1.0, float(face_bbox.get("w", 0.25))))
+        fh = max(0.05, min(1.0, float(face_bbox.get("h", 0.25))))
+
+        face_left = fx * w
+        face_top = fy * h
+        face_w = fw * w
+        face_h = fh * h
+        face_cx = face_left + face_w / 2.0
+        face_cy = face_top + face_h / 2.0
+
+        # Choose a gentle zoom side: zoom in smoothly if face is tiny in a wide shot, keep context otherwise
+        min_dim = min(w, h)
+        target_side = max(face_w, face_h) * 3.1
+        side = int(round(max(min_dim * 0.62, min(float(min_dim), target_side))))
+        side = max(1, min(side, w, h))
+
+        # Place face in the upper-middle third (generous headroom above, activity/plate visible below)
+        headroom = face_h * 0.60
+        desired_top = min(face_top - headroom, face_cy - side * 0.38)
+        desired_left = face_cx - side / 2.0
+
+        left = int(round(max(0.0, min(float(w - side), desired_left))))
+        top = int(round(max(0.0, min(float(h - side), desired_top))))
+
+        # Final guarantee: if face_top is still above crop top, snap top up so forehead is never cut off
+        if face_top < top:
+            top = max(0, int(face_top - face_h * 0.25))
+
+        cropped = rgb.crop((left, top, left + side, top + side))
+        return cropped.resize(size, Image.Resampling.LANCZOS)
 
 
 def _requested_real_photo_count(text: str, default_count: int = 1) -> int:
@@ -137,6 +168,8 @@ class RobinFourCutHandler:
             layout=layout,
             header_text=str(spec.get("header_text", "로빈네컷")),
             date_label=str(spec.get("date_label", "")),
+            bubbles=list(spec.get("bubbles", ["", "", "", ""])),
+            bubble_sides=list(spec.get("bubble_sides", ["right", "left", "right", "left"])),
             fonts_dir=context.fonts_dir,
         )
         return VerticalOutput(spec=spec, media_bytes=png_bytes, media_type="image/png")
@@ -152,8 +185,11 @@ class RobinFourCutHandler:
         preset = get_style_preset(str(raw_style) if raw_style else (detected or DEFAULT_STYLE_ID))
 
         # 1. Fetch a hybrid-ranked shortlist of diverse real Robin photos (location/object/emotion + variety)
+        explicit_count = _PHOTO_COUNT_RE.search(prompt)
         desired_real = _requested_real_photo_count(prompt, default_count=self._default_real_photos)
-        shortlist_limit = max(desired_real, 5)
+        # Auto (1-2 photos) when user did not explicitly pin a photo count
+        auto_max_real = desired_real if explicit_count else max(desired_real, 2)
+        shortlist_limit = max(auto_max_real, 5)
         shortlist = self._fetch_vault_photos(prompt, limit=shortlist_limit)
         default_real_count = min(len(shortlist), desired_real, 3)
         default_slots = list(_REAL_PHOTO_SLOTS.get(default_real_count, ()))
@@ -163,7 +199,7 @@ class RobinFourCutHandler:
             for p in shortlist
         ]
 
-        # 2. Let the story writer inspect the shortlist, pick ONLY relevant photo(s) (or 0!), and write a tight arc
+        # 2. Let the story writer inspect the shortlist, pick 1-2 relevant photo(s) (or [] if none fit), and write a tight arc
         import inspect
 
         plan_kwargs: dict[str, Any] = {
@@ -174,7 +210,7 @@ class RobinFourCutHandler:
         has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
         if "candidate_metadata" in sig.parameters or has_var_kw:
             plan_kwargs["candidate_metadata"] = candidate_meta or None
-            plan_kwargs["max_real_photos"] = desired_real
+            plan_kwargs["max_real_photos"] = auto_max_real
         if "language" in sig.parameters or has_var_kw:
             plan_kwargs["language"] = language
 
@@ -221,14 +257,19 @@ class RobinFourCutHandler:
         )
         panels = split_2x2_grid(grid_bytes)
 
-        # 5. Place the writer-selected real Robin photos into their chosen slots
+        # 5. Place the writer-selected real Robin photos into their chosen slots & pick face-safe bubble corners
         real_asset_ids: list[int] = []
+        bubble_sides = ["right", "left", "right", "left"]
         for slot_idx, photo in zip(real_slots, chosen_photos):
             panels[slot_idx] = _face_aware_panel(
                 photo["raw_bytes"],
                 face_bbox=photo["face_bbox"],
             )
             real_asset_ids.append(int(photo["asset_id"]))
+            bbox = photo.get("face_bbox")
+            if isinstance(bbox, dict):
+                cx = float(bbox.get("x", 0.5)) + float(bbox.get("w", 0.0)) / 2.0
+                bubble_sides[slot_idx] = "left" if cx > 0.5 else "right"
 
         spec: dict[str, Any] = {
             "vertical": self.vertical_id,
@@ -240,6 +281,8 @@ class RobinFourCutHandler:
             "style_label": preset.label_ko,
             "character_continuity": script.character_continuity,
             "captions": list(script.captions),
+            "bubbles": list(script.bubbles),
+            "bubble_sides": bubble_sides,
             "panel_prompts": list(script.panel_prompts),
             "panels_b64": [_encode_panel(p) for p in panels],
             "ref_asset_ids": [int(p["asset_id"]) for p in ref_source[:2]],
@@ -417,6 +460,7 @@ class RobinFourCutHandler:
             for slot_idx in kept_slots:
                 new_panels[slot_idx] = old_panels[slot_idx]
             spec["captions"] = list(script.captions)
+            spec["bubbles"] = list(script.bubbles)
             spec["panel_prompts"] = list(script.panel_prompts)
             spec["character_continuity"] = script.character_continuity
             spec["panels_b64"] = [_encode_panel(p) for p in new_panels]
