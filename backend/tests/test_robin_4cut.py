@@ -578,3 +578,85 @@ def test_vision_embedder_includes_scene_caption_in_embedding():
         assert "Baby Robin eating strawberries in a highchair" in embed_text
 
 
+def test_face_aware_panel_preserves_top_headroom_when_face_near_top():
+    from verticals.robin_4cut.handler import _face_aware_panel
+
+    # Tall portrait image (600x1000) with a bright red "face" near the very top (y=0.04..0.22)
+    img = Image.new("RGB", (600, 1000), (220, 220, 220))
+    for y in range(40, 220):
+        for x in range(220, 380):
+            img.putpixel((x, y), (240, 30, 30))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    panel = _face_aware_panel(
+        buf.getvalue(),
+        face_bbox={"x": 0.36, "y": 0.04, "w": 0.26, "h": 0.18},
+        size=(540, 540),
+    )
+    # Count red pixels near the top half of the cropped panel — face must be preserved, not clipped!
+    red_pixels = sum(
+        1
+        for y in range(0, 300)
+        for x in range(100, 440)
+        if panel.getpixel((x, y))[0] > 200 and panel.getpixel((x, y))[1] < 80
+    )
+    assert red_pixels > 5000
+
+
+def test_compositor_renders_optional_speech_bubbles_on_selected_panels():
+    panels = [Image.new("RGB", (480, 480), (240, 220, 210)) for _ in range(4)]
+    no_bubbles = composite_robin_4cut(
+        panels, ["한 컷", "두 컷", "세 컷", "네 컷"], fonts_dir=FONTS_DIR
+    )
+    with_bubbles = composite_robin_4cut(
+        panels,
+        ["한 컷", "두 컷", "세 컷", "네 컷"],
+        bubbles=["냠냠!", "", "에잇!", "성공!"],
+        bubble_sides=["right", "left", "right", "left"],
+        fonts_dir=FONTS_DIR,
+    )
+    assert with_bubbles != no_bubbles
+    with Image.open(io.BytesIO(with_bubbles)) as out_img:
+        assert out_img.size == (1080, 1350)
+
+
+def test_auto_1_to_2_real_photos_budget_passed_to_writer():
+    from verticals.robin_4cut.clients import FourCutScript
+    from verticals.vault_query import InMemoryVaultQuery, VaultCandidate
+
+    seen_max: list[int | None] = []
+
+    class AutoSpyWriter(FallbackPastelGenerator):
+        def plan_script(self, prompt, *, real_photos=None, real_slots=None, candidate_metadata=None, max_real_photos=None, language="ko"):
+            seen_max.append(max_real_photos)
+            base = super().plan_script(prompt, language=language)
+            return FourCutScript(
+                date_label=base.date_label,
+                captions=base.captions,
+                panel_prompts=base.panel_prompts,
+                selected_photo_indices=[0, 1] if (max_real_photos or 1) >= 2 else [0],
+                selected_slots=[1, 3] if (max_real_photos or 1) >= 2 else [3],
+                bubbles=["", "냠냠!", "", "최고!"],
+            )
+
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(41, "d41", "k41", "photo", tags=["로빈", "딸기", "먹방"], mood="happy"),
+            VaultCandidate(42, "d42", "k42", "photo", tags=["로빈", "간식", "웃음"], mood="joyful"),
+        ]
+    )
+    handler = RobinFourCutHandler(generator=AutoSpyWriter(), vault=vault, default_real_photos=1)
+    ctx = VerticalContext(fonts_dir=FONTS_DIR, session_id="s-auto", version=1)
+
+    out_auto = handler.generate_draft("로빈이는 먹는거를 좋아해", ctx)
+    assert seen_max[-1] == 2
+    assert len(out_auto.spec["real_asset_ids"]) == 2
+    assert out_auto.spec["bubbles"] == ["", "냠냠!", "", "최고!"]
+
+    out_one = handler.generate_draft("로빈이는 먹는거를 좋아해 사진 1장", ctx)
+    assert seen_max[-1] == 1
+    assert len(out_one.spec["real_asset_ids"]) == 1
+
+
+

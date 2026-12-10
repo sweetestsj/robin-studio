@@ -1,4 +1,4 @@
-"""Deterministic Pillow compositor for 로빈네컷 (2x2 and 1x4 layouts with Gaegu/Jua Hangul)."""
+"""Deterministic Pillow compositor for 로빈네컷 (2x2 and 1x4 layouts with Jua/Gaegu Hangul & speech bubbles)."""
 from __future__ import annotations
 
 import io
@@ -45,6 +45,11 @@ def _round_corners(img: Image.Image, size: tuple[int, int], radius: int) -> Imag
     return rgba
 
 
+def _measure_w(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont) -> int:
+    bbox = draw.textbbox((0, 0), text, font=font)
+    return int(bbox[2] - bbox[0])
+
+
 def _wrap_korean_text(
     draw: ImageDraw.ImageDraw,
     text: str,
@@ -52,16 +57,37 @@ def _wrap_korean_text(
     max_width: int,
     max_lines: int = 2,
 ) -> list[str]:
+    """Word-boundary-aware wrapping with balanced 2-line breaks."""
     cleaned = " ".join(text.strip().split())
     if not cleaned:
         return [""]
+    if _measure_w(draw, cleaned, font) <= max_width:
+        return [cleaned]
+
+    words = cleaned.split(" ")
+    if max_lines == 2 and len(words) >= 2:
+        best_pair: tuple[str, str] | None = None
+        best_cost = float("inf")
+        for k in range(1, len(words)):
+            l1 = " ".join(words[:k])
+            l2 = " ".join(words[k:])
+            w1 = _measure_w(draw, l1, font)
+            w2 = _measure_w(draw, l2, font)
+            if w1 <= max_width and w2 <= max_width:
+                cost = float(abs(w1 - w2))
+                if l1[-1] in "!?.,·~":
+                    cost -= max_width * 0.25
+                if cost < best_cost:
+                    best_cost = cost
+                    best_pair = (l1, l2)
+        if best_pair is not None:
+            return [best_pair[0], best_pair[1]]
 
     lines: list[str] = []
     current = ""
     for ch in cleaned:
         candidate = current + ch
-        bbox = draw.textbbox((0, 0), candidate, font=font)
-        if bbox[2] - bbox[0] <= max_width or not current:
+        if _measure_w(draw, candidate, font) <= max_width or not current:
             current = candidate
         else:
             lines.append(current.strip())
@@ -71,14 +97,83 @@ def _wrap_korean_text(
     if current and len(lines) < max_lines:
         lines.append(current.strip())
 
-    # Truncate final line with ellipsis if characters remain
     consumed = sum(len(line) for line in lines)
     if consumed < len(cleaned) and lines:
         last = lines[-1]
-        while last and draw.textbbox((0, 0), last + "…", font=font)[2] > max_width:
+        while last and _measure_w(draw, last + "…", font) > max_width:
             last = last[:-1]
         lines[-1] = (last or "") + "…"
     return lines
+
+
+def _draw_speech_bubble(
+    canvas: Image.Image,
+    text: str,
+    *,
+    panel_x: int,
+    panel_y: int,
+    panel_w: int,
+    font: ImageFont.FreeTypeFont,
+    side: str = "right",
+) -> None:
+    """Draw a crisp comic speech bubble with warm cocoa outline and tail in an upper corner of the panel."""
+    cleaned = " ".join(text.strip().split())
+    if not cleaned:
+        return
+    draw = ImageDraw.Draw(canvas)
+    max_text_w = int(panel_w * 0.56)
+    trimmed = cleaned
+    while trimmed and _measure_w(draw, trimmed, font) > max_text_w:
+        trimmed = trimmed[:-1]
+    if not trimmed:
+        return
+
+    t_box = draw.textbbox((0, 0), trimmed, font=font)
+    tw = t_box[2] - t_box[0]
+    th = t_box[3] - t_box[1]
+    pad_x, pad_y = 20, 11
+    bw = tw + pad_x * 2
+    bh = th + pad_y * 2
+    margin = 16
+
+    if side == "left":
+        bx = panel_x + margin
+        tail = [
+            (bx + int(bw * 0.62), panel_y + margin + bh - 3),
+            (bx + int(bw * 0.78), panel_y + margin + bh - 3),
+            (bx + int(bw * 0.84), panel_y + margin + bh + 14),
+        ]
+    else:
+        bx = panel_x + panel_w - margin - bw
+        tail = [
+            (bx + int(bw * 0.22), panel_y + margin + bh - 3),
+            (bx + int(bw * 0.38), panel_y + margin + bh - 3),
+            (bx + int(bw * 0.16), panel_y + margin + bh + 14),
+        ]
+    by = panel_y + margin
+
+    # Soft drop shadow
+    draw.rounded_rectangle(
+        [bx + 2, by + 3, bx + bw + 2, by + bh + 3],
+        radius=bh // 2,
+        fill=(79, 52, 52, 48),
+    )
+    # Bubble body + outline
+    draw.rounded_rectangle(
+        [bx, by, bx + bw, by + bh],
+        radius=bh // 2,
+        fill=(255, 255, 255, 246),
+        outline=_HEADER_INK + (255,),
+        width=3,
+    )
+    # Pointer tail (fill + outer strokes)
+    draw.polygon(tail, fill=(255, 255, 255, 246))
+    draw.line([tail[0], tail[2], tail[1]], fill=_HEADER_INK + (255,), width=3)
+
+    # Crisp centered text inside bubble
+    tx = bx + (bw - tw) // 2 - t_box[0]
+    ty = by + (bh - th) // 2 - t_box[1]
+    draw.text((tx, ty), trimmed, font=font, fill=_CAPTION_INK + (255,))
 
 
 def composite_robin_4cut(
@@ -88,6 +183,8 @@ def composite_robin_4cut(
     layout: LayoutMode = "2x2",
     header_text: str = "로빈네컷",
     date_label: str = "",
+    bubbles: list[str] | None = None,
+    bubble_sides: list[str] | None = None,
     fonts_dir: str | Path = "assets/fonts",
 ) -> bytes:
     """Deterministically render a pastel 로빈네컷 PNG with bundled Jua & Gaegu fonts.
@@ -98,24 +195,29 @@ def composite_robin_4cut(
     if len(panels) != 4:
         raise ValueError(f"Expected 4 panels, got {len(panels)}")
     padded_captions = (list(captions) + ["", "", "", ""])[:4]
+    padded_bubbles = (list(bubbles or []) + ["", "", "", ""])[:4]
+    padded_sides = (list(bubble_sides or []) + ["right", "left", "right", "left"])[:4]
 
     jua_header = ImageFont.truetype(str(font_path("jua", fonts_dir)), 54 if layout == "2x2" else 44)
     gaegu_date = ImageFont.truetype(
         str(font_path("gaegu-bold", fonts_dir)), 30 if layout == "2x2" else 26
     )
-    gaegu_caption = ImageFont.truetype(
-        str(font_path("gaegu-bold", fonts_dir)), 32 if layout == "2x2" else 28
+    jua_caption = ImageFont.truetype(
+        str(font_path("jua", fonts_dir)), 38 if layout == "2x2" else 30
+    )
+    jua_bubble = ImageFont.truetype(
+        str(font_path("jua", fonts_dir)), 28 if layout == "2x2" else 24
     )
 
     if layout == "2x2":
         canvas_w, canvas_h = 1080, 1350
         margin_x = 56
-        header_h = 128
+        header_h = 114
         gutter_x = 32
         panel_w = (canvas_w - 2 * margin_x - gutter_x) // 2
-        panel_h = 448
-        caption_h = 106
-        row_gap = 20
+        panel_h = 476
+        caption_h = 74
+        row_gap = 16
         coords = [
             (margin_x, header_h),
             (margin_x + panel_w + gutter_x, header_h),
@@ -126,9 +228,9 @@ def composite_robin_4cut(
     else:
         canvas_w, canvas_h = 640, 1920
         margin_x = 52
-        header_h = 128
+        header_h = 124
         panel_w = canvas_w - 2 * margin_x
-        panel_h = 356
+        panel_h = 358
         caption_h = 66
         row_gap = 14
         coords = [
@@ -148,15 +250,15 @@ def composite_robin_4cut(
     )
 
     # Header: pastel pill dot + 로빈네컷 (Jua) + date (Gaegu-Bold)
-    draw.ellipse([margin_x, 54, margin_x + 22, 76], fill=_ACCENT_PINK)
-    draw.text((margin_x + 34, 42), header_text, font=jua_header, fill=_HEADER_INK)
+    draw.ellipse([margin_x, 48, margin_x + 22, 70], fill=_ACCENT_PINK)
+    draw.text((margin_x + 34, 36), header_text, font=jua_header, fill=_HEADER_INK)
 
     if date_label:
         d_bbox = draw.textbbox((0, 0), date_label, font=gaegu_date)
         d_w = d_bbox[2] - d_bbox[0]
-        draw.text((canvas_w - margin_x - d_w, 58), date_label, font=gaegu_date, fill=_DATE_INK)
+        draw.text((canvas_w - margin_x - d_w, 52), date_label, font=gaegu_date, fill=_DATE_INK)
 
-    # Render each panel + rounded border + deterministic Korean caption
+    # Render each panel + rounded border + optional speech bubble + crisp Jua caption
     for idx, (x, y) in enumerate(coords):
         rounded = _round_corners(panels[idx], (panel_w, panel_h), radius=corner_radius)
         canvas.alpha_composite(rounded, dest=(x, y))
@@ -167,16 +269,27 @@ def composite_robin_4cut(
             width=3,
         )
 
-        lines = _wrap_korean_text(draw, padded_captions[idx], gaegu_caption, max_width=panel_w - 16)
+        if padded_bubbles[idx]:
+            _draw_speech_bubble(
+                canvas,
+                padded_bubbles[idx],
+                panel_x=x,
+                panel_y=y,
+                panel_w=panel_w,
+                font=jua_bubble,
+                side=padded_sides[idx],
+            )
+
+        lines = _wrap_korean_text(draw, padded_captions[idx], jua_caption, max_width=panel_w - 12)
         line_y = y + panel_h + 12
         for line in lines:
-            l_bbox = draw.textbbox((0, 0), line, font=gaegu_caption)
+            l_bbox = draw.textbbox((0, 0), line, font=jua_caption)
             l_w = l_bbox[2] - l_bbox[0]
             l_h = l_bbox[3] - l_bbox[1]
             draw.text(
                 (x + (panel_w - l_w) // 2, line_y),
                 line,
-                font=gaegu_caption,
+                font=jua_caption,
                 fill=_CAPTION_INK,
             )
             line_y += l_h + 6
