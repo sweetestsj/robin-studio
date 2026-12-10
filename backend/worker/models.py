@@ -75,6 +75,7 @@ class VaultAssetRecord:
     age_label: str | None
     face_bbox: dict[str, float] | None
     embedding: list[float]
+    caption: str | None = None
 
 
 @dataclass
