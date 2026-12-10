@@ -233,9 +233,9 @@ class GeminiFourCutGenerator:
         beat_craft_rules = (
             "COMEDY & STORYTELLING CRAFT (기-승-전-결):\n"
             "- Panel 1 (기 Setup): Clear cute goal/desire in a wide or medium establishing shot.\n"
-            "- Panel 2 (승 Escalation): Exaggerated cute effort or intense focus in a dynamic close-up.\n"
+            "- Panel 2 (승 Escalation): Exaggerated cute effort, focus, or real-photo midpoint moment.\n"
             "- Panel 3 (전 Twist/Climax): Unexpected funny turn, dramatic buildup, or adorable overreaction.\n"
-            "- Panel 4 (결 Payoff): Punchline that reframes the ACTUAL expression & moment in the real photo!\n"
+            "- Panel 4 (결 Payoff): Witty punchline that reframes the ACTUAL expression & moment in the finale real photo!\n"
         )
 
         if shortlist_mode and real_photos and candidate_metadata:
@@ -249,8 +249,9 @@ class GeminiFourCutGenerator:
                 )
             catalog_text = "\n".join(catalog_lines)
             auto_count_hint = (
-                f"Pick 1 or 2 (up to {max_pick}) distinct candidate(s) that genuinely fit different beats of the story "
-                "(e.g., 2 real photos in slots [2, 4] when 2 distinct candidates strongly match the theme, or 1 real photo in slot [4] when only 1 fits cleanly)."
+                f"PREFER 2 DISTINCT REAL PHOTOS (up to {max_pick}) whenever 2 candidates genuinely fit the story! "
+                "Place 2 photos in alternating slots like [2, 4] (cartoon -> real -> cartoon -> real) so the comic feels rich with real Robin moments. "
+                "Fall back to 1 photo in slot [4] only if just 1 candidate fits cleanly."
                 if max_pick >= 2
                 else f"Pick up to {max_pick} candidate(s) whose location, objects, or emotion genuinely fit the user's story."
             )
@@ -272,8 +273,8 @@ class GeminiFourCutGenerator:
             )
             json_extra = (
                 '- "selected_photo_indices": array of 1-based candidate numbers chosen (0 to '
-                f"{max_pick} items, e.g. [2], [1, 3], or [])\n"
-                '- "selected_slots": array of 1-based panel numbers (1..4) matching selected_photo_indices length (e.g. [4], [2, 4], or [])\n'
+                f"{max_pick} items, e.g. [1, 3], [2], or [])\n"
+                '- "selected_slots": array of 1-based panel numbers (1..4) matching selected_photo_indices length (e.g. [2, 4], [4], or [])\n'
             )
         elif real_photos and slots:
             photo_guidance = (
@@ -292,9 +293,9 @@ class GeminiFourCutGenerator:
             json_extra = ""
 
         bubble_lang_spec = (
-            'array of 4 strings ("" for panels without a bubble, or a tiny 1–3 word English exclamation <= 12 chars like "Yum!", "Aha!", "Yay!" on 0, 1, or 2 panels—cartoon OR real photo—ONLY where a speech bubble genuinely enhances the comic; leave all "" if none needed)'
+            'array of 4 strings: include a punchy 1–3 word English speech bubble (<= 12 chars, e.g. "Yum!", "Aha!", "Yay!", "Whoa!") on 1 or 2 panels (cartoon and/or real photo) where it amplifies the gag/emotion, and "" on the other panels (only leave all 4 "" for quiet/sleepy scenes)'
             if is_en
-            else 'array of 4 strings ("" for panels without a bubble, or a short 2–7 char Korean exclamation/dialogue like "냠냠!", "에잇!", "성공!" on 0, 1, or 2 panels—cartoon OR real photo—ONLY where a speech bubble genuinely enhances the comic; leave all "" if none needed)'
+            else 'array of 4 strings: include a punchy 2–7 char Korean speech bubble (e.g. "냠냠!", "에잇!", "성공!", "헉!", "최고!") on 1 or 2 panels (cartoon and/or real photo) where it amplifies the gag/emotion, and "" on the other panels (only leave all 4 "" for quiet/sleepy scenes)'
         )
 
         instruction = (
