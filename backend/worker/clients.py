@@ -194,9 +194,10 @@ class GeminiVisionEmbedder:
     BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
     VISION_PROMPT = (
         "Analyze this family photo and return ONLY valid JSON with keys:\n"
-        '- "tags": array of concise Korean AND English tags (e.g. ["로빈", "웃음", "공원", "robin", "smile", "park"])\n'
+        '- "caption": concise 1-sentence visual description of what the child is wearing, holding, doing, facial expression, and setting/background (e.g. "Baby Robin in a cream onesie laughing while eating strawberries in a highchair at home")\n'
+        '- "tags": array of concise Korean AND English tags covering location, activity, objects, clothing, and emotion (e.g. ["로빈", "웃음", "딸기", "먹방", "집", "robin", "smile", "strawberry", "eating", "highchair"])\n'
         '- "mood": short Korean mood label (e.g. "행복", "평온", "장난")\n'
-        '- "age_label": approximate baby/child age label if visible else null (e.g. "12개월", "2살")\n'
+        '- "age_label": approximate baby/child age label if visible else null (e.g. "6개월", "12개월", "2살")\n'
         '- "face_bbox": primary subject face bounding box normalized 0..1 as {"x": float, "y": float, "w": float, "h": float} or null\n'
         '- "eyes_open_score": float between 0.0 (eyes closed/blinking) and 1.0 (eyes clearly open)\n'
     )
@@ -258,12 +259,16 @@ class GeminiVisionEmbedder:
             age_label=str(parsed["age_label"]) if parsed.get("age_label") else None,
             face_bbox=raw_bbox if isinstance(raw_bbox, dict) else None,
             eyes_open_score=float(raw_eyes) if raw_eyes is not None else 1.0,
+            caption=str(parsed.get("caption") or "").strip(),
         )
 
     def embed_asset(self, vision: VisionResult, filename: str = "") -> list[float]:
         from app.gemini_http import gemini_base_url, gemini_headers
 
-        summary_parts = list(vision.tags)
+        summary_parts: list[str] = []
+        if vision.caption:
+            summary_parts.append(vision.caption)
+        summary_parts.extend(vision.tags)
         if vision.mood:
             summary_parts.append(vision.mood)
         if vision.age_label:

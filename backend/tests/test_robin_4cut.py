@@ -500,3 +500,81 @@ def test_english_language_option_sets_english_header_and_captions():
     assert out.spec["language"] == "en"
     assert any("begins!" in c or "Happy Robin" in c for c in out.spec["captions"])
 
+
+def test_keep_photo_redo_comic_preserves_real_photo_and_rewrites_story():
+    from verticals.vault_query import InMemoryVaultQuery, VaultCandidate
+
+    vault = InMemoryVaultQuery(
+        [
+            VaultCandidate(
+                31, "d31", "k31", "photo",
+                tags=["로빈", "딸기", "먹방"], mood="happy",
+                face_bbox={"x": 0.3, "y": 0.2, "w": 0.3, "h": 0.3},
+            ),
+            VaultCandidate(
+                32, "d32", "k32", "photo",
+                tags=["로빈", "웃음", "집"], mood="smiling",
+                face_bbox={"x": 0.35, "y": 0.25, "w": 0.3, "h": 0.3},
+            ),
+        ]
+    )
+    handler = RobinFourCutHandler(vault=vault, default_real_photos=1)
+    ctx = VerticalContext(fonts_dir=FONTS_DIR, session_id="s-keep", version=1)
+    v1 = handler.generate_draft("로빈이는 먹는거를 좋아해", ctx)
+    assert len(v1.spec["real_photo_slots"]) == 1
+    slot = v1.spec["real_photo_slots"][0]
+    orig_photo_b64 = v1.spec["panels_b64"][slot]
+    orig_asset_ids = list(v1.spec["real_asset_ids"])
+
+    decision = classify_feedback("사진은 그대로, 만화만 다시")
+    v2 = handler.apply_feedback(
+        "로빈이는 먹는거를 좋아해",
+        v1.spec,
+        "사진은 그대로, 만화만 다시",
+        decision,
+        ctx,
+    )
+    assert v2.spec["real_asset_ids"] == orig_asset_ids
+    assert v2.spec["panels_b64"][slot] == orig_photo_b64
+    assert v2.spec["regen_count"] == 1
+
+
+def test_vision_embedder_includes_scene_caption_in_embedding():
+    from worker.clients import GeminiVisionEmbedder
+    from worker.models import VisionResult
+
+    embedder = GeminiVisionEmbedder(api_key="fake-key")
+    captured_payloads: list[dict] = []
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        captured_payloads.append(json)
+        m = MagicMock()
+        m.status_code = 200
+        if "embedContent" in url:
+            m.json.return_value = {"embedding": {"values": [0.1] * 768}}
+        else:
+            m.json.return_value = {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": '{"caption": "Baby Robin eating strawberries in a highchair", "tags": ["로빈", "딸기"], "mood": "행복", "age_label": "10개월", "face_bbox": null, "eyes_open_score": 0.95}'
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        return m
+
+    with patch("worker.clients.httpx.post", side_effect=_fake_post):
+        vision = embedder.analyze_image(b"\xff\xd8\xff\xd9")
+        assert isinstance(vision, VisionResult)
+        assert vision.caption == "Baby Robin eating strawberries in a highchair"
+        vec = embedder.embed_asset(vision)
+        assert len(vec) == 768
+        embed_text = captured_payloads[-1]["content"]["parts"][0]["text"]
+        assert "Baby Robin eating strawberries in a highchair" in embed_text
+
+
