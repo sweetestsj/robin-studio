@@ -1,4 +1,4 @@
-export type VerticalId = "robin_4cut" | "card_news" | "cinematic";
+export type VerticalId = "robin_4cut" | "photo_4cut" | "card_news" | "cinematic";
 
 export type TabId = VerticalId | "archive";
 
@@ -49,7 +49,7 @@ export interface VerticalMeta {
 export const VERTICALS: Record<VerticalId, VerticalMeta> = {
   robin_4cut: {
     id: "robin_4cut",
-    label: "로빈네컷",
+    label: "로빈툰",
     emoji: "🎨",
     description: "다양한 그림 스타일의 4컷 만화로 로빈이의 하루를 기록해요",
     placeholder: "예: 로빈이는 먹는거를 좋아해",
@@ -59,10 +59,31 @@ export const VERTICALS: Record<VerticalId, VerticalMeta> = {
       "아침에 늦잠 자고 딸기 먹으며 웃는 로빈이",
     ],
     quickFeedback: [
+      "사진은 그대로, 만화만 다시",
+      "다른 사진으로 바꿔줘",
       "1번 컷 문구 수정해줘",
       "1×4 세로로 바꿔줘",
       "3번 컷 다시 그려줘",
-      "전체 다시 만들어줘",
+    ],
+    defaultMediaType: "image/png",
+  },
+  photo_4cut: {
+    id: "photo_4cut",
+    label: "로빈네컷",
+    emoji: "📸",
+    description: "주제에 딱 맞는 로빈이 실사 베스트 4장을 인생네컷으로 골라드려요",
+    placeholder: "예: 환하게 웃는 로빈이 모음",
+    examplePrompts: [
+      "환하게 웃는 로빈이 모음",
+      "로빈이는 먹는거를 좋아해",
+      "엄마 아빠랑 함께한 행복한 순간",
+    ],
+    quickFeedback: [
+      "블랙 필름으로 바꿔줘",
+      "핑크 부스로 바꿔줘",
+      "스카이 블루로 바꿔줘",
+      "전체 사진 교체해줘",
+      "제목 문구 수정해줘",
     ],
     defaultMediaType: "image/png",
   },
@@ -136,5 +157,20 @@ export const ROBIN_4CUT_STYLES: readonly RobinStyleOption[] = [
   { id: "clay3d", label: "클레이 3D", emoji: "🧸" },
   { id: "slamdunk", label: "슬램덩크", emoji: "🏀" },
   { id: "hajime", label: "더파이팅", emoji: "🥊" },
+] as const;
+
+export type PhotoFrameId = "cream" | "black_film" | "pink" | "sky" | "minimal_white";
+
+export interface PhotoFrameOption {
+  id: PhotoFrameId;
+  emoji: string;
+}
+
+export const PHOTO_4CUT_FRAMES: readonly PhotoFrameOption[] = [
+  { id: "cream", emoji: "🌸" },
+  { id: "black_film", emoji: "🖤" },
+  { id: "pink", emoji: "🎀" },
+  { id: "sky", emoji: "☁️" },
+  { id: "minimal_white", emoji: "🤍" },
 ] as const;
 

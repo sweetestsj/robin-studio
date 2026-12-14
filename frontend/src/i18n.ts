@@ -1,4 +1,4 @@
-import type { FeedbackKind, RobinStyleId, TabId, VerticalId } from "./types/studio";
+import type { FeedbackKind, PhotoFrameId, RobinStyleId, TabId, VerticalId } from "./types/studio";
 
 export type Lang = "ko" | "en";
 
@@ -86,6 +86,11 @@ export interface UiStrings {
   progressStages: Record<VerticalId, readonly string[]>;
   progressFeedback: readonly string[];
   autoFillBtn: string;
+  frames: Record<PhotoFrameId, string>;
+  frameLabel: string;
+  frameAria: string;
+  slotSwapLabel: string;
+  slotSwapBtn: (slot: number) => string;
 }
 
 export const UI_STRINGS: Record<Lang, UiStrings> = {
@@ -93,14 +98,15 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
     brand: "로빈스튜디오",
     mainNavAria: "메인 메뉴",
     tabs: {
-      robin_4cut: "로빈네컷",
+      robin_4cut: "로빈툰",
+      photo_4cut: "로빈네컷",
       card_news: "카드뉴스",
       cinematic: "시네마틱",
       archive: "보관함",
     },
     verticals: {
       robin_4cut: {
-        label: "로빈네컷",
+        label: "로빈툰",
         description: "다양한 그림 스타일의 4컷 만화로 로빈이의 하루를 기록해요",
         placeholder: "예: 로빈이는 먹는거를 좋아해",
         examplePrompts: [
@@ -114,6 +120,23 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
           "1번 컷 문구 수정해줘",
           "1×4 세로로 바꿔줘",
           "3번 컷 다시 그려줘",
+        ],
+      },
+      photo_4cut: {
+        label: "로빈네컷",
+        description: "주제에 딱 맞는 로빈이 실사 베스트 4장을 인생네컷으로 골라드려요",
+        placeholder: "예: 환하게 웃는 로빈이 모음",
+        examplePrompts: [
+          "환하게 웃는 로빈이 모음",
+          "로빈이는 먹는거를 좋아해",
+          "엄마 아빠랑 함께한 행복한 순간",
+        ],
+        quickFeedback: [
+          "블랙 필름으로 바꿔줘",
+          "핑크 부스로 바꿔줘",
+          "스카이 블루로 바꿔줘",
+          "전체 사진 교체해줘",
+          "제목 문구 수정해줘",
         ],
       },
       card_news: {
@@ -218,6 +241,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
         "선택한 스타일로 4컷 만화를 정성껏 그리고 있어요",
         "로빈이 사진과 손글씨 자막을 깔끔하게 마무리하고 있어요",
       ],
+      photo_4cut: [
+        "보관함에서 주제에 딱 맞는 로빈이 사진을 찾고 있어요",
+        "표정과 구도가 가장 예쁜 베스트 4장을 고르고 있어요",
+        "인생네컷 프레임으로 깔끔하게 완성하고 있어요",
+      ],
       card_news: [
         "주제에 딱 맞는 로빈이 사진을 고르고 있어요",
         "사진에 어울리는 감성 문구를 쓰고 있어요",
@@ -235,19 +263,31 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       "완성된 결과물을 깔끔하게 조립하고 있어요",
     ],
     autoFillBtn: "추천 입력",
+    frames: {
+      cream: "파스텔 크림",
+      black_film: "블랙 필름",
+      pink: "핑크 부스",
+      sky: "스카이 블루",
+      minimal_white: "미니멀 화이트",
+    },
+    frameLabel: "프레임 스타일",
+    frameAria: "인생네컷 프레임 선택",
+    slotSwapLabel: "사진 개별 교체 (무료)",
+    slotSwapBtn: (slot) => `${slot}번 교체`,
   },
   en: {
     brand: "Robin Studio",
     mainNavAria: "Main navigation",
     tabs: {
-      robin_4cut: "4-Cut",
-      card_news: "Card News",
-      cinematic: "Cinematic",
+      robin_4cut: "Toon",
+      photo_4cut: "4-Cut",
+      card_news: "Card",
+      cinematic: "Reel",
       archive: "Archive",
     },
     verticals: {
       robin_4cut: {
-        label: "Robin 4-Cut",
+        label: "Robin Toon",
         description: "Turn Robin's moments into a 4-panel family comic in your favorite art style",
         placeholder: "e.g., Robin loves eating yummy food",
         examplePrompts: [
@@ -261,6 +301,23 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
           "Edit panel 1 caption",
           "Switch to 1×4 vertical",
           "Redraw panel 3",
+        ],
+      },
+      photo_4cut: {
+        label: "Robin 4-Cut",
+        description: "Curate the 4 best real Robin photos for your theme in a classic photo-booth frame",
+        placeholder: "e.g., Robin's brightest smiles",
+        examplePrompts: [
+          "Robin's brightest smiles",
+          "Robin loves eating yummy food",
+          "Happy moments with Mom and Dad",
+        ],
+        quickFeedback: [
+          "Switch to Black Film",
+          "Switch to Pink Booth",
+          "Switch to Sky Blue",
+          "Swap all photos",
+          "Edit title text",
         ],
       },
       card_news: {
@@ -365,6 +422,11 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
         "Illustrating the comic panels in your chosen style",
         "Compositing Robin's photo & captions together",
       ],
+      photo_4cut: [
+        "Finding matching Robin photos in your Vault",
+        "Curating the 4 best distinct shots for your theme",
+        "Framing your 2×2 photo-booth print",
+      ],
       card_news: [
         "Picking the best-matching Robin photo from your Vault",
         "Writing heartwarming copy for the photo",
@@ -382,5 +444,16 @@ export const UI_STRINGS: Record<Lang, UiStrings> = {
       "Finishing and compositing the updated result",
     ],
     autoFillBtn: "Auto-fill",
+    frames: {
+      cream: "Pastel Cream",
+      black_film: "Black Film",
+      pink: "Pink Booth",
+      sky: "Sky Blue",
+      minimal_white: "Minimal White",
+    },
+    frameLabel: "Frame Style",
+    frameAria: "Choose photo booth frame",
+    slotSwapLabel: "Swap individual photo ($0)",
+    slotSwapBtn: (slot) => `Swap #${slot}`,
   },
 };

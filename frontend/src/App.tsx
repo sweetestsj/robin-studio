@@ -7,6 +7,7 @@ import type { StudioSession, TabId, VerticalId } from "./types/studio";
 
 export const NAV_TABS: readonly { id: TabId; emoji: string }[] = [
   { id: "robin_4cut", emoji: "🎨" },
+  { id: "photo_4cut", emoji: "📸" },
   { id: "card_news", emoji: "🖼️" },
   { id: "cinematic", emoji: "🎬" },
   { id: "archive", emoji: "📦" },
@@ -25,6 +26,7 @@ export default function App() {
     Record<VerticalId, StudioSession | null>
   >({
     robin_4cut: null,
+    photo_4cut: null,
     card_news: null,
     cinematic: null,
   });

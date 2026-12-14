@@ -16,7 +16,10 @@ FeedbackKind = Literal[
 ]
 
 _QUOTED_RE = re.compile(r"['\"“”‘’]([^'\"“”‘’]+)['\"“”‘’]")
-_PANEL_RE = re.compile(r"([1-4])\s*(?:번\s*)?(?:컷|패널|칸|번째)")
+_PANEL_RE = re.compile(
+    r"(?:([1-4])\s*(?:번\s*)?(?:컷|패널|칸|번째|사진|슬롯)|(?:panel|slot|#)\s*([1-4]))",
+    re.IGNORECASE,
+)
 
 _RESET_KEYWORDS = ("초기화", "리셋", "처음부터", "reset")
 _MUSIC_KEYWORDS = ("음악", "배경음", "노래", "bgm", "멜로디", "잔잔하게", "신나게", "경쾌하게")
@@ -51,7 +54,7 @@ def classify_feedback(feedback: str) -> FeedbackDecision:
     quoted_text = quoted_match.group(1).strip() if quoted_match else None
 
     panel_match = _PANEL_RE.search(raw)
-    panel_index = int(panel_match.group(1)) if panel_match else None
+    panel_index = int(panel_match.group(1) or panel_match.group(2)) if panel_match else None
 
     layout: Literal["2x2", "1x4"] | None = None
     if any(tok in lowered for tok in ("1x4", "1×4", "세로로", "세로 4컷")):

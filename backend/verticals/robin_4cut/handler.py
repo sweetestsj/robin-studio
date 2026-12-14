@@ -273,7 +273,7 @@ class RobinFourCutHandler:
 
         spec: dict[str, Any] = {
             "vertical": self.vertical_id,
-            "header_text": "ROBIN 4-CUT" if language == "en" else "로빈네컷",
+            "header_text": "ROBIN TOON" if language == "en" else "로빈툰",
             "language": language,
             "date_label": script.date_label,
             "layout": "2x2",

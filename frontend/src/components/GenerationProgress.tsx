@@ -21,6 +21,11 @@ const STAGE_TIMINGS: Record<VerticalId, readonly StageTiming[]> = {
     { atSeconds: 7.5, percent: 70, emoji: "🎨" },
     { atSeconds: 15.0, percent: 90, emoji: "✨" },
   ],
+  photo_4cut: [
+    { atSeconds: 0, percent: 28, emoji: "🔍" },
+    { atSeconds: 1.5, percent: 64, emoji: "📸" },
+    { atSeconds: 3.2, percent: 92, emoji: "✨" },
+  ],
   card_news: [
     { atSeconds: 0, percent: 26, emoji: "🔍" },
     { atSeconds: 2.5, percent: 60, emoji: "✍️" },

@@ -10,7 +10,7 @@ interface ArchiveFeedProps {
 
 type FilterId = "all" | VerticalId;
 
-const FILTER_IDS: readonly FilterId[] = ["all", "robin_4cut", "card_news", "cinematic"];
+const FILTER_IDS: readonly FilterId[] = ["all", "robin_4cut", "photo_4cut", "card_news", "cinematic"];
 
 export function ArchiveFeed({ lang, onOpenSession }: ArchiveFeedProps) {
   const t = UI_STRINGS[lang];
