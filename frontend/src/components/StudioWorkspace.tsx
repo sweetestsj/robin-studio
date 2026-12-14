@@ -2,6 +2,8 @@ import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { createSession, resetSession, submitFeedback } from "../api/studio";
 import { Lang, UI_STRINGS } from "../i18n";
 import {
+  PHOTO_4CUT_FRAMES,
+  PhotoFrameId,
   ROBIN_4CUT_STYLES,
   RobinStyleId,
   SessionVersion,
@@ -21,7 +23,12 @@ interface StudioWorkspaceProps {
 
 function buildDownloadFilename(vertical: VerticalId, version: number, ext: string): string {
   const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const slug = vertical === "robin_4cut" ? "4cut" : vertical.replace("_", "-");
+  const slug =
+    vertical === "robin_4cut"
+      ? "toon"
+      : vertical === "photo_4cut"
+        ? "4cut"
+        : vertical.replace("_", "-");
   return `robin-${slug}-v${version}-${dateTag}.${ext}`;
 }
 
@@ -37,6 +44,7 @@ export function StudioWorkspace({
 
   const [prompt, setPrompt] = useState("");
   const [selectedStyle, setSelectedStyle] = useState<RobinStyleId>("pastel");
+  const [selectedFrame, setSelectedFrame] = useState<PhotoFrameId>("cream");
   const [feedback, setFeedback] = useState("");
   const [selectedVersionNum, setSelectedVersionNum] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,6 +79,8 @@ export function StudioWorkspace({
       const options: Record<string, unknown> = { language: lang };
       if (vertical === "robin_4cut") {
         options.style = selectedStyle;
+      } else if (vertical === "photo_4cut") {
+        options.frame = selectedFrame;
       }
       const created = await createSession(vertical, trimmed, options);
       onSessionChange(created);
@@ -202,6 +212,24 @@ export function StudioWorkspace({
     }
   }
 
+  async function handleQuickSlotSwap(slotNum: number) {
+    if (!session || busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await submitFeedback(session.id, `${slotNum}번 사진 바꿔줘`);
+      onSessionChange(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t.errFeedback);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const specWarning =
+    typeof activeVersion?.spec?.warning === "string" ? activeVersion.spec.warning : null;
+
   return (
     <section className="workspace" aria-label={vCopy.label}>
       <header className="workspace-header">
@@ -226,6 +254,11 @@ export function StudioWorkspace({
           {notice}
         </div>
       )}
+      {!error && !notice && specWarning && (
+        <div className="banner banner-info" role="status">
+          💡 {specWarning}
+        </div>
+      )}
 
       {!session ? (
         <form className="card prompt-card" onSubmit={handleGenerateDraft}>
@@ -244,6 +277,26 @@ export function StudioWorkspace({
                     onClick={() => setSelectedStyle(st.id)}
                   >
                     {st.emoji} {t.styles[st.id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {vertical === "photo_4cut" && (
+            <div className="style-picker">
+              <span className="field-label">{t.frameLabel}</span>
+              <div className="chip-row" role="radiogroup" aria-label={t.frameAria}>
+                {PHOTO_4CUT_FRAMES.map((fr) => (
+                  <button
+                    key={fr.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedFrame === fr.id}
+                    className={`chip ${selectedFrame === fr.id ? "chip-active" : ""}`}
+                    disabled={busy}
+                    onClick={() => setSelectedFrame(fr.id)}
+                  >
+                    {fr.emoji} {t.frames[fr.id]}
                   </button>
                 ))}
               </div>
@@ -357,6 +410,25 @@ export function StudioWorkspace({
                     </button>
                   );
                 })}
+              </div>
+            )}
+
+            {vertical === "photo_4cut" && (
+              <div className="slot-swap-section">
+                <span className="slot-swap-label">{t.slotSwapLabel}</span>
+                <div className="slot-swap-row">
+                  {[1, 2, 3, 4].map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      className="chip slot-swap-btn"
+                      disabled={busy}
+                      onClick={() => void handleQuickSlotSwap(slot)}
+                    >
+                      🔄 {t.slotSwapBtn(slot)}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

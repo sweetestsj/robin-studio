@@ -651,4 +651,30 @@ body {
   cursor: default;
 }
 
+.slot-swap-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.slot-swap-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.slot-swap-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.slot-swap-btn {
+  padding: 0.42rem 0.25rem;
+  font-size: 0.78rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+
 

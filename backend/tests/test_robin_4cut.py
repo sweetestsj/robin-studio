@@ -496,7 +496,7 @@ def test_english_language_option_sets_english_header_and_captions():
     handler = RobinFourCutHandler()
     ctx = VerticalContext(fonts_dir=FONTS_DIR, session_id="s-en", version=1, options={"language": "en"})
     out = handler.generate_draft("Robin at the playground", ctx)
-    assert out.spec["header_text"] == "ROBIN 4-CUT"
+    assert out.spec["header_text"] == "ROBIN TOON"
     assert out.spec["language"] == "en"
     assert any("begins!" in c or "Happy Robin" in c for c in out.spec["captions"])
 

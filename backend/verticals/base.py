@@ -7,11 +7,12 @@ from typing import Any, Literal, Protocol
 
 from app.feedback_router import FeedbackDecision
 
-VerticalId = Literal["robin_4cut", "card_news", "cinematic"]
+VerticalId = Literal["robin_4cut", "photo_4cut", "card_news", "cinematic"]
 MediaType = Literal["image/png", "video/mp4"]
 
 DEFAULT_MEDIA_TYPES: dict[VerticalId, MediaType] = {
     "robin_4cut": "image/png",
+    "photo_4cut": "image/png",
     "card_news": "image/png",
     "cinematic": "video/mp4",
 }
@@ -141,6 +142,11 @@ def build_default_registry(
         GeminiCardCopyWriter,
     )
     from verticals.cinematic import CinematicHandler
+    from verticals.photo_4cut import (
+        FallbackPhotoCurator,
+        GeminiPhotoCurator,
+        PhotoFourCutHandler,
+    )
     from verticals.robin_4cut import (
         FallbackPastelGenerator,
         GeminiFourCutGenerator,
@@ -158,6 +164,13 @@ def build_default_registry(
         else FallbackPastelGenerator()
     )
     registry.register(RobinFourCutHandler(generator=fourcut_gen, vault=vault_query))
+
+    photo_curator = (
+        GeminiPhotoCurator(api_key=gemini_api_key, model=gemini_text_model)
+        if gemini_api_key
+        else FallbackPhotoCurator()
+    )
+    registry.register(PhotoFourCutHandler(vault=vault_query, curator=photo_curator))
 
     copywriter = (
         GeminiCardCopyWriter(api_key=gemini_api_key, model=gemini_text_model)
