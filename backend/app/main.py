@@ -99,7 +99,12 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict:
-        return {"status": "ok", "app": settings.app_name, "version": settings.version}
+        return {
+            "status": "ok",
+            "app": settings.app_name,
+            "version": settings.version,
+            "git_sha": settings.git_sha,
+        }
 
     @app.get("/health/fonts")
     def health_fonts() -> dict:
