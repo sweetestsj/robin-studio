@@ -121,9 +121,9 @@ class RobinFourCutHandler:
         try:
             from verticals.vault_query import rerank_candidates_hybrid
 
-            pool = self._vault.search(prompt, limit=max(limit * 6, 24), exclude_ids=exclude_ids)
+            pool = self._vault.search(prompt, limit=max(limit * 6, 60), exclude_ids=exclude_ids)
             if not pool and exclude_ids:
-                pool = self._vault.search(prompt, limit=max(limit * 6, 24))
+                pool = self._vault.search(prompt, limit=max(limit * 6, 60))
             matches = rerank_candidates_hybrid(
                 pool,
                 prompt,

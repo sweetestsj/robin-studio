@@ -51,7 +51,7 @@ class CinematicHandler:
         from verticals.vault_query import rerank_candidates_hybrid
 
         pool = self._vault.search(
-            prompt, limit=max(self._photo_count * 6, 30), exclude_ids=exclude_ids
+            prompt, limit=max(self._photo_count * 8, 60), exclude_ids=exclude_ids
         )
         matches = rerank_candidates_hybrid(
             pool,

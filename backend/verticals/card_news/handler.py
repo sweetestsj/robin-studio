@@ -47,10 +47,10 @@ class CardNewsHandler:
         from PIL import Image, ImageOps
         from verticals.vault_query import rerank_candidates_hybrid
 
-        pool = self._vault.search(prompt, limit=max(limit * 5, 24), exclude_ids=exclude_ids)
+        pool = self._vault.search(prompt, limit=max(limit * 6, 60), exclude_ids=exclude_ids)
         if not pool and exclude_ids:
             # Wrap around to the full Vault if every asset was already cycled
-            pool = self._vault.search(prompt, limit=max(limit * 5, 24))
+            pool = self._vault.search(prompt, limit=max(limit * 6, 60))
         ranked = rerank_candidates_hybrid(
             pool,
             prompt,

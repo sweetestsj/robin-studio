@@ -267,6 +267,8 @@ class GeminiFourCutGenerator:
                 "with a simple or neutral background MAY be picked as a punchline/reaction panel ONLY if it blends seamlessly into the story.\n"
                 "   - NO MATCHING PHOTO: If NONE of the candidates fit the story without an awkward mismatch, return "
                 '"selected_photo_indices": [] and "selected_slots": [] so the app can politely inform the user to try another story instead of forcing an off-topic photo!\n'
+                "   - RECENCY TIE-BREAKER: When two candidates match the story equally well, prefer the photo with the more recent `date` "
+                "(unless the user explicitly asks for a newborn/baby/throwback era).\n"
                 f"3. {beat_craft_rules}"
                 "4. OUTFIT & AGE BRIDGE: Inspect the chosen real photo(s) carefully! Describe Robin's EXACT real age (e.g., '6-month-old baby' vs '18-month-old toddler' — NEVER age up a baby!), "
                 "exact hairstyle, exact outfit/bib/hat, and dominant color palette in `character_continuity` and keep them 100% IDENTICAL across every cartoon panel so the real-photo reveal feels seamless.\n"
