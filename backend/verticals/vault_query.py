@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import io
 import json
+import math
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Protocol
@@ -10,6 +12,46 @@ from typing import Any, Protocol
 import boto3
 import psycopg
 from PIL import Image, ImageDraw
+
+DEFAULT_RECENCY_WEIGHT = 0.80
+DEFAULT_RECENCY_HALF_LIFE_DAYS = 90.0
+DEFAULT_RECENT_WINDOW_DAYS = 180
+
+
+def get_recency_weight() -> float:
+    raw = os.getenv("ROBIN_RECENCY_WEIGHT")
+    if raw is None:
+        return DEFAULT_RECENCY_WEIGHT
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return DEFAULT_RECENCY_WEIGHT
+
+
+def get_recency_half_life_days() -> float:
+    raw = os.getenv("ROBIN_RECENCY_HALF_LIFE_DAYS")
+    if raw is None:
+        return DEFAULT_RECENCY_HALF_LIFE_DAYS
+    try:
+        return max(1.0, float(raw))
+    except ValueError:
+        return DEFAULT_RECENCY_HALF_LIFE_DAYS
+
+
+def get_recent_window_days() -> int:
+    raw = os.getenv("ROBIN_RECENT_WINDOW_DAYS")
+    if raw is None:
+        return DEFAULT_RECENT_WINDOW_DAYS
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return DEFAULT_RECENT_WINDOW_DAYS
+
+
+def _normalize_dt(dt: datetime) -> datetime:
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -27,6 +69,7 @@ class VaultCandidate:
     face_bbox: dict[str, float] | None = None
     image_bytes: bytes | None = None
     caption: str | None = None
+    vector_similarity: float | None = None
 
 
 class VaultQuery(Protocol):
@@ -223,6 +266,42 @@ _CEREMONIAL_EVENT_TAGS: tuple[str, ...] = (
     "크리스마스",
 )
 
+_THROWBACK_TERMS: tuple[str, ...] = (
+    "신생아",
+    "갓난",
+    "아기 때",
+    "아기때",
+    "어릴 때",
+    "어릴때",
+    "어렸을",
+    "옛날",
+    "예전",
+    "초창기",
+    "처음",
+    "태어난",
+    "출산",
+    "조리원",
+    "초음파",
+    "배냇",
+    "백일",
+    "100일",
+    "돌잔치",
+    "돌 때",
+    "돌때",
+    "추억",
+    "newborn",
+    "infant",
+    "baby era",
+    "throwback",
+    "early days",
+    "first day",
+    "100-day",
+    "100 days",
+    "first birthday",
+    "ultrasound",
+    "memories",
+)
+
 _STOP_WORDS: set[str] = {
     "로빈",
     "로빈이",
@@ -255,6 +334,7 @@ class QueryFacets:
     events: list[str]
     keywords: list[str]
     negative_terms: list[str]
+    is_throwback: bool = False
 
 
 def extract_query_facets(prompt: str) -> QueryFacets:
@@ -273,6 +353,7 @@ def extract_query_facets(prompt: str) -> QueryFacets:
     objects = _match_lexicon(_OBJECT_LEXICON)
     emotions = _match_lexicon(_EMOTION_LEXICON)
     events = _match_lexicon(_EVENT_LEXICON)
+    is_throwback = any(term in lowered for term in _THROWBACK_TERMS)
 
     raw_tokens = _re.findall(r"[가-힣a-zA-Z0-9]{2,}", lowered)
     keywords = [tok for tok in dict.fromkeys(raw_tokens) if tok not in _STOP_WORDS]
@@ -285,6 +366,7 @@ def extract_query_facets(prompt: str) -> QueryFacets:
         events=events,
         keywords=keywords,
         negative_terms=negative_terms,
+        is_throwback=is_throwback,
     )
 
 
@@ -294,8 +376,11 @@ def score_candidate_hybrid(
     *,
     vector_rank: int = 0,
     total_candidates: int = 1,
+    anchor_dt: datetime | None = None,
+    recency_weight: float | None = None,
+    recency_half_life_days: float | None = None,
 ) -> float:
-    """Score a VaultCandidate combining pgvector rank + structured facet matches - mismatched event penalty."""
+    """Score a VaultCandidate combining semantic similarity + facet matches + recency bonus - mismatched event penalty."""
     haystack = " ".join(
         [
             *(t.lower() for t in candidate.tags),
@@ -305,8 +390,12 @@ def score_candidate_hybrid(
         ]
     )
 
-    # Base semantic similarity score from vector rank (1.0 -> 0.55)
-    score = 1.0 - (vector_rank / max(total_candidates, 1)) * 0.45
+    # Base semantic similarity: use real pgvector cosine similarity when available,
+    # falling back to rank-derived score (1.0 -> 0.55) for in-memory/test queries.
+    if candidate.vector_similarity is not None:
+        score = max(0.0, min(1.0, float(candidate.vector_similarity)))
+    else:
+        score = 1.0 - (vector_rank / max(total_candidates, 1)) * 0.45
 
     if facets.locations and any(term in haystack for term in facets.locations):
         score += 0.90
@@ -319,6 +408,25 @@ def score_candidate_hybrid(
 
     kw_hits = sum(1 for kw in facets.keywords if kw in haystack)
     score += min(kw_hits * 0.25, 0.50)
+
+    # Exponential-decay recency bonus anchored dynamically to the newest available photo
+    # so incremental indexing shifts recency forward automatically without re-indexing.
+    # Automatically disabled when the prompt asks for a throwback/baby era.
+    eff_weight = get_recency_weight() if recency_weight is None else recency_weight
+    eff_half_life = (
+        get_recency_half_life_days() if recency_half_life_days is None else recency_half_life_days
+    )
+    if (
+        eff_weight > 0.0
+        and not facets.is_throwback
+        and anchor_dt is not None
+        and candidate.taken_at is not None
+    ):
+        age_days = max(
+            0.0,
+            (_normalize_dt(anchor_dt) - _normalize_dt(candidate.taken_at)).total_seconds() / 86400.0,
+        )
+        score += eff_weight * math.pow(2.0, -age_days / max(eff_half_life, 1.0))
 
     # Penalize strong ceremonial event photos (e.g. 백일잔치, 돌잔치) when prompt did NOT ask for an event
     if not facets.events and any(tag in haystack for tag in _CEREMONIAL_EVENT_TAGS):
@@ -335,8 +443,10 @@ def rerank_candidates_hybrid(
     min_hours_apart: float = 2.0,
     jitter: float = 0.10,
     exclude_unrelated_events: bool = True,
+    recency_weight: float | None = None,
+    recency_half_life_days: float | None = None,
 ) -> list[VaultCandidate]:
-    """Hybrid keyword+vector reranking with mild jitter for variety, event guard, and burst diversity."""
+    """Hybrid keyword+vector+recency reranking with mild jitter for variety, event guard, and burst diversity."""
     import random
 
     if not candidates:
@@ -361,10 +471,23 @@ def rerank_candidates_hybrid(
         if len(non_event) >= top_k:
             filtered = non_event
 
+    anchor_dt = max(
+        (_normalize_dt(c.taken_at) for c in filtered if c.taken_at is not None),
+        default=None,
+    )
+
     total = len(filtered)
     scored: list[tuple[float, VaultCandidate]] = []
     for idx, cand in enumerate(filtered):
-        base = score_candidate_hybrid(cand, facets, vector_rank=idx, total_candidates=total)
+        base = score_candidate_hybrid(
+            cand,
+            facets,
+            vector_rank=idx,
+            total_candidates=total,
+            anchor_dt=anchor_dt,
+            recency_weight=recency_weight,
+            recency_half_life_days=recency_half_life_days,
+        )
         noise = random.uniform(-jitter, jitter) if jitter > 0 else 0.0
         scored.append((base + noise, cand))
     scored.sort(key=lambda item: item[0], reverse=True)
@@ -445,6 +568,7 @@ class PostgresS3VaultQuery:
         tags = tags_raw if isinstance(tags_raw, list) else json.loads(tags_raw or "[]")
         bbox_raw = row[7]
         face_bbox = bbox_raw if isinstance(bbox_raw, dict) else (json.loads(bbox_raw) if bbox_raw else None)
+        sim = float(row[10]) if len(row) > 10 and row[10] is not None else None
         return VaultCandidate(
             asset_id=int(row[0]),
             drive_file_id=str(row[1] or ""),
@@ -456,6 +580,7 @@ class PostgresS3VaultQuery:
             age_label=row[6],
             face_bbox=face_bbox,
             caption=str(row[9]) if len(row) > 9 and row[9] else None,
+            vector_similarity=sim,
         )
 
     def search(
@@ -465,9 +590,12 @@ class PostgresS3VaultQuery:
         limit: int = 10,
         exclude_ids: set[int] | None = None,
     ) -> list[VaultCandidate]:
-        positive_query, neg_terms = parse_query_negations(prompt)
+        facets = extract_query_facets(prompt)
+        positive_query = facets.positive_query
+        neg_terms = facets.negative_terms
         excluded = list(exclude_ids or [])
         fetch_limit = max(limit * 3, 24) if neg_terms else limit
+        recent_window_days = get_recent_window_days()
         vec_literal: str | None = None
         if self._embed_fn is not None:
             try:
@@ -481,20 +609,75 @@ class PostgresS3VaultQuery:
             with conn.cursor() as cur:
                 if not self._schema_checked:
                     cur.execute("ALTER TABLE vault_assets ADD COLUMN IF NOT EXISTS caption TEXT")
+                    cur.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_vault_assets_taken_at ON vault_assets (taken_at)"
+                    )
                     conn.commit()
                     self._schema_checked = True
                 if vec_literal:
+                    use_dual_pool = not facets.is_throwback and recent_window_days > 0 and fetch_limit >= 4
+                    if use_dual_pool:
+                        recent_limit = max(int(fetch_limit * 0.40), 1)
+                        all_time_limit = max(fetch_limit - recent_limit, 1)
+                    else:
+                        all_time_limit = fetch_limit
+                        recent_limit = 0
+
+                    # Pool A: All-time semantic top-K
                     cur.execute(
                         """
-                        SELECT id, drive_file_id, s3_key, source_type, tags, mood, age_label, face_bbox, taken_at, caption
+                        SELECT id, drive_file_id, s3_key, source_type, tags, mood, age_label, face_bbox, taken_at, caption,
+                               1.0 - (embedding <=> %s::vector) AS similarity
                         FROM vault_assets
                         WHERE (%s::bigint[] IS NULL OR NOT (id = ANY(%s::bigint[])))
                           AND embedding IS NOT NULL
                         ORDER BY embedding <=> %s::vector
                         LIMIT %s
                         """,
-                        (excluded or None, excluded or None, vec_literal, fetch_limit),
+                        (vec_literal, excluded or None, excluded or None, vec_literal, all_time_limit),
                     )
+                    all_time_rows = cur.fetchall()
+
+                    merged_rows: list[tuple[Any, ...]] = list(all_time_rows)
+                    seen_ids = {int(r[0]) for r in all_time_rows}
+
+                    # Pool B: Recent-window semantic top-K anchored dynamically to MAX(taken_at)
+                    # Guarantees newly indexed recent photos are never starved out as Vault grows.
+                    if recent_limit > 0:
+                        cur.execute(
+                            """
+                            WITH anchor AS (
+                                SELECT MAX(taken_at) AS max_taken_at
+                                FROM vault_assets
+                                WHERE taken_at IS NOT NULL
+                            )
+                            SELECT v.id, v.drive_file_id, v.s3_key, v.source_type, v.tags, v.mood, v.age_label,
+                                   v.face_bbox, v.taken_at, v.caption,
+                                   1.0 - (v.embedding <=> %s::vector) AS similarity
+                            FROM vault_assets v, anchor a
+                            WHERE (%s::bigint[] IS NULL OR NOT (v.id = ANY(%s::bigint[])))
+                              AND v.embedding IS NOT NULL
+                              AND a.max_taken_at IS NOT NULL
+                              AND v.taken_at >= a.max_taken_at - make_interval(days => %s)
+                            ORDER BY v.embedding <=> %s::vector
+                            LIMIT %s
+                            """,
+                            (
+                                vec_literal,
+                                excluded or None,
+                                excluded or None,
+                                recent_window_days,
+                                vec_literal,
+                                recent_limit,
+                            ),
+                        )
+                        for row in cur.fetchall():
+                            row_id = int(row[0])
+                            if row_id not in seen_ids:
+                                seen_ids.add(row_id)
+                                merged_rows.append(row)
+
+                    results = [self._row_to_candidate(r) for r in merged_rows]
                 else:
                     cur.execute(
                         """
@@ -506,7 +689,7 @@ class PostgresS3VaultQuery:
                         """,
                         (excluded or None, excluded or None, fetch_limit),
                     )
-                results = [self._row_to_candidate(r) for r in cur.fetchall()]
+                    results = [self._row_to_candidate(r) for r in cur.fetchall()]
         results = filter_negated_candidates(results, neg_terms)
         return results[:limit]
 

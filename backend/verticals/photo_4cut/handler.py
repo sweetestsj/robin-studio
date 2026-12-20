@@ -57,9 +57,9 @@ class PhotoFourCutHandler:
         limit: int = 8,
         exclude_ids: set[int] | None = None,
     ) -> list[dict[str, Any]]:
-        pool = self._vault.search(prompt, limit=max(limit * 4, 32), exclude_ids=exclude_ids)
+        pool = self._vault.search(prompt, limit=max(limit * 6, 60), exclude_ids=exclude_ids)
         if not pool and exclude_ids:
-            pool = self._vault.search(prompt, limit=max(limit * 4, 32))
+            pool = self._vault.search(prompt, limit=max(limit * 6, 60))
         ranked = rerank_candidates_hybrid(
             pool,
             prompt,

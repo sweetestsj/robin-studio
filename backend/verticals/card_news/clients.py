@@ -111,6 +111,8 @@ class GeminiCardCopyWriter:
                 "the prompt's emotion, location, or activity.\n"
                 "3. REJECT irrelevant photos (e.g., never pick a 100-day/백일 banquet photo for a park, eating, or bicycle prompt!).\n"
                 "4. If NONE of the candidates reasonably match the prompt, return \"selected_photo_index\": null.\n"
+                "5. RECENCY TIE-BREAKER: When two candidates fit the prompt equally well, prefer the photo with the more recent `date` "
+                "(unless the user explicitly asks for a newborn/baby/throwback era).\n"
             )
             json_extra = '- "selected_photo_index": 1-based integer of the best matching candidate (1..N), or null if NO candidate fits the prompt\n'
         else:

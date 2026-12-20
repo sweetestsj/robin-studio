@@ -102,6 +102,8 @@ class GeminiPhotoCurator:
             "2. Prioritize clear faces, open eyes, adorable expressions, and distinct angles/poses (avoid near-duplicate burst shots).\n"
             "3. STRICT RELEVANCE: Do NOT pad with off-topic photos (e.g., never include a 100-day/백일 banquet photo for an eating/park/playground theme!). "
             "If only 2 or 3 photos genuinely match, return ONLY those 2 or 3 indices; if 0 or 1 match, return ONLY those.\n"
+            "4. RECENCY TIE-BREAKER: When two candidates fit the theme equally well, prefer the photo with the more recent `date` "
+            "(unless the user explicitly asks for a newborn/baby/throwback era).\n"
             "Return ONLY valid JSON with:\n"
             f'- "selected_indices": array of 1-based candidate numbers (0 to {max_photos} distinct integers, ordered for best visual flow)\n'
             f"{title_spec}\n"
